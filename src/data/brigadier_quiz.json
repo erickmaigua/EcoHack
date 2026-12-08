@@ -1,0 +1,63 @@
+{
+  "title": "Microcurso de preparación comunitaria ante riesgos",
+  "version": 1,
+  "passing_score": 80,
+  "is_demo": false,
+  "questions": [
+    {
+      "id": "q1",
+      "question": "Ante una alerta oficial de inundación, ¿cuál debe ser la prioridad?",
+      "options": [
+        "Acercarse al río para observar",
+        "Seguir indicaciones de las autoridades y dirigirse a una zona segura",
+        "Esperar dentro de una zona inundable"
+      ],
+      "correct_option": 1,
+      "explanation": "La prioridad es proteger la vida y seguir las instrucciones oficiales."
+    },
+    {
+      "id": "q2",
+      "question": "¿Qué información debe incluir un reporte comunitario útil?",
+      "options": [
+        "Ubicación, tipo de evento y descripción breve",
+        "Rumores sin verificar",
+        "Datos personales de los afectados"
+      ],
+      "correct_option": 0,
+      "explanation": "La ubicación y una descripción verificable ayudan a coordinar la respuesta."
+    },
+    {
+      "id": "q3",
+      "question": "Si una ruta está bloqueada por un deslizamiento, ¿qué corresponde hacer?",
+      "options": [
+        "Cruzar sobre los escombros",
+        "Retirar maquinaria sin autorización",
+        "Evitar el área y reportar el bloqueo"
+      ],
+      "correct_option": 2,
+      "explanation": "No se debe ingresar a zonas inestables; se reporta y se siguen rutas seguras."
+    },
+    {
+      "id": "q4",
+      "question": "¿Cómo debe actuar un brigadista comunitario?",
+      "options": [
+        "Coordinarse con las autoridades y no exponerse a riesgos innecesarios",
+        "Actuar por cuenta propia en cualquier rescate",
+        "Difundir información no confirmada"
+      ],
+      "correct_option": 0,
+      "explanation": "La actuación comunitaria debe coordinarse con los organismos competentes."
+    },
+    {
+      "id": "q5",
+      "question": "¿Qué se debe hacer antes de compartir una alerta?",
+      "options": [
+        "Aumentar su severidad para llamar la atención",
+        "Verificar la información disponible y reportar datos concretos",
+        "Publicar nombres y teléfonos de afectados"
+      ],
+      "correct_option": 1,
+      "explanation": "Los reportes deben ser responsables, claros y respetar la privacidad."
+    }
+  ]
+}
