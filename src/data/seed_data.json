@@ -1,0 +1,222 @@
+{
+  "dataset": "EcoHack demo seed",
+  "version": 1,
+  "is_demo": true,
+  "warning": "Todos los registros de este archivo son ficticios para pruebas. No representan albergues, alertas ni zonas oficiales y no deben usarse para orientar evacuaciones.",
+  "shelters": [
+    {
+      "id": "demo-shelter-1",
+      "title": "ALBERGUE DEMO 1 - NO REAL",
+      "address_reference": "Ubicación ficticia de prueba - no acudir",
+      "lat": null,
+      "lng": null,
+      "total_capacity": 20,
+      "occupied_spots": 0,
+      "status": "open",
+      "is_verified": false,
+      "services": [
+        "water",
+        "first_aid"
+      ],
+      "is_demo": true
+    },
+    {
+      "id": "demo-shelter-2",
+      "title": "ALBERGUE DEMO 2 - NO REAL",
+      "address_reference": "Ubicación ficticia de prueba - no acudir",
+      "lat": null,
+      "lng": null,
+      "total_capacity": 25,
+      "occupied_spots": 2,
+      "status": "open",
+      "is_verified": false,
+      "services": [
+        "water",
+        "first_aid"
+      ],
+      "is_demo": true
+    },
+    {
+      "id": "demo-shelter-3",
+      "title": "ALBERGUE DEMO 3 - NO REAL",
+      "address_reference": "Ubicación ficticia de prueba - no acudir",
+      "lat": null,
+      "lng": null,
+      "total_capacity": 30,
+      "occupied_spots": 4,
+      "status": "open",
+      "is_verified": false,
+      "services": [
+        "water",
+        "first_aid"
+      ],
+      "is_demo": true
+    },
+    {
+      "id": "demo-shelter-4",
+      "title": "ALBERGUE DEMO 4 - NO REAL",
+      "address_reference": "Ubicación ficticia de prueba - no acudir",
+      "lat": null,
+      "lng": null,
+      "total_capacity": 35,
+      "occupied_spots": 6,
+      "status": "open",
+      "is_verified": false,
+      "services": [
+        "water",
+        "first_aid"
+      ],
+      "is_demo": true
+    },
+    {
+      "id": "demo-shelter-5",
+      "title": "ALBERGUE DEMO 5 - NO REAL",
+      "address_reference": "Ubicación ficticia de prueba - no acudir",
+      "lat": null,
+      "lng": null,
+      "total_capacity": 40,
+      "occupied_spots": 8,
+      "status": "open",
+      "is_verified": false,
+      "services": [
+        "water",
+        "first_aid"
+      ],
+      "is_demo": true
+    },
+    {
+      "id": "demo-shelter-6",
+      "title": "ALBERGUE DEMO 6 - NO REAL",
+      "address_reference": "Ubicación ficticia de prueba - no acudir",
+      "lat": null,
+      "lng": null,
+      "total_capacity": 45,
+      "occupied_spots": 10,
+      "status": "open",
+      "is_verified": false,
+      "services": [
+        "water",
+        "first_aid"
+      ],
+      "is_demo": true
+    }
+  ],
+  "alerts": [
+    {
+      "id": "demo-alert-1",
+      "origin_type": "community",
+      "category": "flood",
+      "severity": 1,
+      "message": "ALERTA DE PRUEBA 1 - dato ficticio, no es un evento real.",
+      "lat": null,
+      "lng": null,
+      "status": "pending",
+      "is_demo": true
+    },
+    {
+      "id": "demo-alert-2",
+      "origin_type": "community",
+      "category": "landslide",
+      "severity": 2,
+      "message": "ALERTA DE PRUEBA 2 - dato ficticio, no es un evento real.",
+      "lat": null,
+      "lng": null,
+      "status": "pending",
+      "is_demo": true
+    },
+    {
+      "id": "demo-alert-3",
+      "origin_type": "community",
+      "category": "road_block",
+      "severity": 3,
+      "message": "ALERTA DE PRUEBA 3 - dato ficticio, no es un evento real.",
+      "lat": null,
+      "lng": null,
+      "status": "pending",
+      "is_demo": true
+    },
+    {
+      "id": "demo-alert-4",
+      "origin_type": "community",
+      "category": "medical",
+      "severity": 1,
+      "message": "ALERTA DE PRUEBA 4 - dato ficticio, no es un evento real.",
+      "lat": null,
+      "lng": null,
+      "status": "pending",
+      "is_demo": true
+    },
+    {
+      "id": "demo-alert-5",
+      "origin_type": "community",
+      "category": "flood",
+      "severity": 2,
+      "message": "ALERTA DE PRUEBA 5 - dato ficticio, no es un evento real.",
+      "lat": null,
+      "lng": null,
+      "status": "pending",
+      "is_demo": true
+    },
+    {
+      "id": "demo-alert-6",
+      "origin_type": "community",
+      "category": "landslide",
+      "severity": 3,
+      "message": "ALERTA DE PRUEBA 6 - dato ficticio, no es un evento real.",
+      "lat": null,
+      "lng": null,
+      "status": "pending",
+      "is_demo": true
+    }
+  ],
+  "risk_zones": [
+    {
+      "id": "demo-zone-1",
+      "province": "Santo Domingo de los Tsáchilas",
+      "canton": "PENDIENTE DE VALIDACIÓN",
+      "zone_name": "ZONA DEMO 1 - SIN POLÍGONO OFICIAL",
+      "hazard_type": "unverified_demo",
+      "risk_level": null,
+      "lat": null,
+      "lng": null,
+      "geojson_polygon": null,
+      "is_demo": true
+    },
+    {
+      "id": "demo-zone-2",
+      "province": "Manabí",
+      "canton": "PENDIENTE DE VALIDACIÓN",
+      "zone_name": "ZONA DEMO 2 - SIN POLÍGONO OFICIAL",
+      "hazard_type": "unverified_demo",
+      "risk_level": null,
+      "lat": null,
+      "lng": null,
+      "geojson_polygon": null,
+      "is_demo": true
+    },
+    {
+      "id": "demo-zone-3",
+      "province": "Guayas",
+      "canton": "PENDIENTE DE VALIDACIÓN",
+      "zone_name": "ZONA DEMO 3 - SIN POLÍGONO OFICIAL",
+      "hazard_type": "unverified_demo",
+      "risk_level": null,
+      "lat": null,
+      "lng": null,
+      "geojson_polygon": null,
+      "is_demo": true
+    },
+    {
+      "id": "demo-zone-4",
+      "province": "Los Ríos",
+      "canton": "PENDIENTE DE VALIDACIÓN",
+      "zone_name": "ZONA DEMO 4 - SIN POLÍGONO OFICIAL",
+      "hazard_type": "unverified_demo",
+      "risk_level": null,
+      "lat": null,
+      "lng": null,
+      "geojson_polygon": null,
+      "is_demo": true
+    }
+  ]
+}
