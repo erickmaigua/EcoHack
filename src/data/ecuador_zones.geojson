@@ -1,0 +1,10 @@
+{
+  "type": "FeatureCollection",
+  "name": "ecuador_risk_zones_pending_official_data",
+  "metadata": {
+    "status": "pending_official_source",
+    "is_demo": true,
+    "note": "No contiene polígonos de riesgo. Incorporar únicamente GeoJSON validado de fuentes institucionales antes de producción."
+  },
+  "features": []
+}
