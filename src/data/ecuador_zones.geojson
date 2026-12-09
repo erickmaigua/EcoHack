@@ -1,10 +1,36 @@
 {
   "type": "FeatureCollection",
-  "name": "ecuador_risk_zones_pending_official_data",
+  "name": "ecuador_flood_susceptibility_zones",
   "metadata": {
-    "status": "pending_official_source",
-    "is_demo": true,
-    "note": "No contiene polígonos de riesgo. Incorporar únicamente GeoJSON validado de fuentes institucionales antes de producción."
+    "status": "pending_complete_download_and_validation",
+    "is_demo": false,
+    "source": {
+      "organization": "Secretaría de Gestión de Riesgos del Ecuador",
+      "title": "Susceptibilidad a inundaciones",
+      "service_url": "https://sgrportal.gestionderiesgos.gob.ec/server/rest/services/SUSCEPT_INUNDACIONES_Z/MapServer/0",
+      "accessed_at": "2026-12-09",
+      "geometry": "Polygon",
+      "attributes": [
+        "dpa_despro",
+        "dpa_descan",
+        "dpa_despar",
+        "sui"
+      ],
+      "classifications": [
+        "ALTA",
+        "MEDIA",
+        "BAJA",
+        "NO APLICABLE"
+      ]
+    },
+    "intended_provinces": [
+      "Santo Domingo de los Tsáchilas",
+      "Manabí",
+      "Guayas",
+      "Los Ríos"
+    ],
+    "caveat": "Este servicio representa susceptibilidad a inundaciones, no alertas en tiempo real ni rutas seguras. La descarga disponible superó 2.000 entidades; no se incorporan geometrías hasta descargar todas las páginas y validar la geometría y la cobertura.",
+    "note": "El archivo está intencionalmente vacío hasta completar la extracción paginada y validar que no falten registros. No usar para orientar evacuaciones."
   },
   "features": []
 }
