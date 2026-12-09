@@ -22,6 +22,23 @@ export type ShelterServiceCode =
   | 'pets_allowed'
   | 'food';
 
+export type ServiceCode = ShelterServiceCode;
+
+export type Severity = 1 | 2 | 3;
+
+export type SkillCode =
+  | 'first_aid'
+  | 'water_rescue'
+  | 'evacuation'
+  | 'logistics';
+
+export type EquipmentCode =
+  | 'first_aid_kit'
+  | 'vehicle_4x4'
+  | 'flashlight_battery'
+  | 'radio_comms'
+  | 'rescue_tools';
+
 export interface Shelter {
   id: string;
   user_id: string;
@@ -68,7 +85,7 @@ export interface Alert {
   user_id: string;
   origin_type: AlertOriginType;
   category: AlertCategory;
-  severity: 1 | 2 | 3;
+  severity: Severity;
   message: string; // Máx 140 caracteres (< 2 KB)
   lat: number;
   lng: number;
@@ -101,7 +118,7 @@ export interface BrigadierCapability {
   id: string;
   user_id: string;
   capability_type: 'skill' | 'equipment';
-  code: string;
+  code: SkillCode | EquipmentCode;
   detail?: string | null;
 }
 
@@ -111,7 +128,7 @@ export interface RiskZone {
   canton: string;
   zone_name: string;
   hazard_type: string;
-  risk_level: 1 | 2 | 3;
+  risk_level: Severity;
   lat?: number | null;
   lng?: number | null;
   geojson_polygon?: unknown;
@@ -149,7 +166,7 @@ export interface CheckInInput {
 
 export interface CreateAlertInput {
   category: AlertCategory;
-  severity: 1 | 2 | 3;
+  severity: Severity;
   message: string;
   lat: number;
   lng: number;
@@ -157,7 +174,7 @@ export interface CreateAlertInput {
 
 export interface CapabilityInput {
   capability_type: 'skill' | 'equipment';
-  code: string;
+  code: SkillCode | EquipmentCode;
   detail?: string;
 }
 

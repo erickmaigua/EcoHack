@@ -5,17 +5,20 @@ import 'leaflet/dist/leaflet.css';
 import type { ShelterWithServices, Alert, RiskZone } from '../types/domain';
 import type { Coordinates } from './gpsValidator';
 
-export interface SelectedMapPin {
+export interface MapPin {
   type: 'shelter' | 'alert' | 'risk_zone';
-  data: ShelterWithServices | Alert | RiskZone;
+  id: string;
+  data?: ShelterWithServices | Alert | RiskZone;
 }
+
+export type SelectedMapPin = MapPin;
 
 interface OfflineMapProps {
   shelters: ShelterWithServices[];
   alerts: Alert[];
   riskZones: RiskZone[];
   userLocation: Coordinates | null;
-  onSelectPin?: (pin: SelectedMapPin) => void;
+  onSelectPin?: (pin: MapPin) => void;
 }
 
 const DEFAULT_CENTER: [number, number] = [-0.2532, -79.1754];
@@ -77,7 +80,9 @@ export function OfflineMap({
           }
         );
 
-        geoLayer.on('click', () => onSelectPin?.({ type: 'risk_zone', data: zone }));
+        geoLayer.on('click', () =>
+          onSelectPin?.({ type: 'risk_zone', id: zone.id, data: zone })
+        );
         geoLayer.addTo(layerGroup);
       }
     });
@@ -101,7 +106,9 @@ export function OfflineMap({
       marker.bindTooltip(
         `${shelter.title} (${shelter.occupied_spots}/${shelter.total_capacity})`
       );
-      marker.on('click', () => onSelectPin?.({ type: 'shelter', data: shelter }));
+      marker.on('click', () =>
+        onSelectPin?.({ type: 'shelter', id: shelter.id, data: shelter })
+      );
       marker.addTo(layerGroup);
     });
 
@@ -118,7 +125,9 @@ export function OfflineMap({
         });
 
         marker.bindTooltip(`${isOfficial ? '[OFICIAL] ' : ''}${alert.message}`);
-        marker.on('click', () => onSelectPin?.({ type: 'alert', data: alert }));
+        marker.on('click', () =>
+          onSelectPin?.({ type: 'alert', id: alert.id, data: alert })
+        );
         marker.addTo(layerGroup);
       });
 
