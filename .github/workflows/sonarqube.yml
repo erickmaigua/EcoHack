@@ -25,8 +25,11 @@ jobs:
           node-version: 24
           cache: npm
 
-      - name: Install dependencies
-        run: npm ci --legacy-peer-deps
+      - name: Install dependencies without lifecycle scripts
+        run: npm ci --legacy-peer-deps --ignore-scripts
+
+      - name: Prepare esbuild
+        run: npm rebuild esbuild
 
       - name: Run tests
         run: npm test
@@ -36,7 +39,7 @@ jobs:
 
       - name: Run SonarQube Cloud analysis
         if: ${{ vars.SONAR_ENABLED == 'true' }}
-        uses: SonarSource/sonarqube-scan-action@v8.5.1
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
         with:
           args: >
             -Dsonar.organization=${{ vars.SONAR_ORGANIZATION }}
