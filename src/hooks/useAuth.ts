@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../offline/dexieDb';
+import { supabase } from '../services/supabaseClient';
 import {
   getActiveUserProfile,
   signInWithGoogleOAuth,
@@ -15,19 +16,37 @@ export function useAuth() {
 
   useEffect(() => {
     let mounted = true;
-    getActiveUserProfile()
-      .then((profile) => {
-        if (mounted) {
-          setUserId(profile?.id ?? null);
-          setLoading(false);
-        }
-      })
-      .catch(() => {
-        if (mounted) setLoading(false);
-      });
+
+    const syncProfile = () => {
+      getActiveUserProfile()
+        .then((profile) => {
+          if (mounted) {
+            setUserId(profile?.id ?? null);
+            setLoading(false);
+          }
+        })
+        .catch(() => {
+          if (mounted) setLoading(false);
+        });
+    };
+
+    syncProfile();
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event) => {
+      if (!mounted) return;
+      if (event === 'SIGNED_OUT') {
+        setUserId(null);
+        setLoading(false);
+        return;
+      }
+      syncProfile();
+    });
 
     return () => {
       mounted = false;
+      subscription.unsubscribe();
     };
   }, []);
 
