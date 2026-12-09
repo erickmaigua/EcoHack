@@ -16,14 +16,53 @@ export function calculateIsAdult(birthDateStr: string): boolean {
   return age >= 18;
 }
 
+export function getOAuthRedirectUrl(): string {
+  const configuredSiteUrl = (import.meta.env.VITE_SITE_URL as string | undefined)?.trim();
+  const currentOrigin = window.location.origin.replace(/\/+$/, '');
+
+  if (currentOrigin.includes('localhost') || currentOrigin.includes('127.0.0.1')) {
+    return currentOrigin;
+  }
+
+  if (configuredSiteUrl && /^https?:\/\/.+/.test(configuredSiteUrl)) {
+    return configuredSiteUrl.replace(/\/+$/, '');
+  }
+
+  return currentOrigin;
+}
+
 export async function signInWithGoogleOAuth(): Promise<void> {
   const { error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
     options: {
-      redirectTo: window.location.origin,
+      redirectTo: getOAuthRedirectUrl(),
     },
   });
   if (error) throw error;
+}
+
+function buildDraftProfile(authUser: {
+  id: string;
+  email?: string;
+  user_metadata?: Record<string, unknown>;
+}): UserProfile {
+  const fullName =
+    (authUser.user_metadata?.full_name as string) ||
+    (authUser.user_metadata?.name as string) ||
+    authUser.email?.split('@')[0] ||
+    'Ciudadano';
+
+  return {
+    id: authUser.id,
+    email: authUser.email ?? '',
+    full_name: fullName,
+    phone: null,
+    birth_date: '',
+    is_adult: false,
+    role: 'citizen',
+    brigadier_certified: false,
+    created_at: new Date().toISOString(),
+  };
 }
 
 export async function getActiveUserProfile(): Promise<UserProfile | null> {
@@ -31,6 +70,11 @@ export async function getActiveUserProfile(): Promise<UserProfile | null> {
   const authUser = sessionData.session?.user;
 
   if (!authUser) {
+    const savedIdMeta = await db.app_meta.get('current_user_id');
+    if (savedIdMeta?.value) {
+      const savedUser = await db.users.get(savedIdMeta.value);
+      if (savedUser) return savedUser;
+    }
     const cachedUsers = await db.users.toArray();
     return cachedUsers[0] ?? null;
   }
@@ -60,7 +104,11 @@ export async function getActiveUserProfile(): Promise<UserProfile | null> {
   }
 
   const localProfile = await db.users.get(authUser.id);
-  return localProfile ?? null;
+  if (localProfile) return localProfile;
+
+  const draftProfile = buildDraftProfile(authUser);
+  await db.users.put(draftProfile);
+  return draftProfile;
 }
 
 export async function saveOnboardingProfile(data: {
@@ -98,6 +146,13 @@ export async function saveOnboardingProfile(data: {
 }
 
 export async function signOutUser(): Promise<void> {
+  const savedIdMeta = await db.app_meta.get('current_user_id');
+  if (savedIdMeta?.value) {
+    const existing = await db.users.get(savedIdMeta.value);
+    if (existing && !existing.birth_date) {
+      await db.users.delete(savedIdMeta.value);
+    }
+  }
   await db.app_meta.delete('current_user_id');
   if (navigator.onLine) {
     await supabase.auth.signOut();
