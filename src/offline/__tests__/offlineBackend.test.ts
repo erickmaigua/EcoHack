@@ -1,0 +1,219 @@
+import 'fake-indexeddb/auto';
+import { describe, it, expect, beforeEach } from 'vitest';
+import { db } from '../dexieDb';
+import { calculateIsAdult } from '../../services/authService';
+import {
+  createShelterOfflineFirst,
+  checkInToShelterOfflineFirst,
+  checkOutFromShelterOfflineFirst,
+} from '../../services/shelterService';
+import { createAlertOfflineFirst } from '../../services/alertService';
+import {
+  submitBrigadierCertificationOfflineFirst,
+  acceptMissionOfflineFirst,
+  updateMissionProgressOfflineFirst,
+} from '../../services/brigadierService';
+
+describe('EcoHack Offline-First Backend & Reglas de Negocio', () => {
+  beforeEach(async () => {
+    await Promise.all(db.tables.map((table) => table.clear()));
+  });
+
+  it('valida correctamente la mayoría de edad (+18 años)', () => {
+    expect(calculateIsAdult('1998-05-15')).toBe(true);
+    expect(calculateIsAdult('2012-10-20')).toBe(false);
+  });
+
+  it('bloquea a menores de 18 años para registrar albergues o ser brigadistas', async () => {
+    await db.users.put({
+      id: 'minor-1',
+      email: 'menor@test.ec',
+      full_name: 'Usuario Menor',
+      phone: '0999999999',
+      birth_date: '2012-01-01',
+      is_adult: false,
+      role: 'citizen',
+      brigadier_certified: false,
+      created_at: new Date().toISOString(),
+    });
+
+    await expect(
+      createShelterOfflineFirst('minor-1', {
+        title: 'Casa Juvenil',
+        address_reference: 'Av. Quito',
+        lat: -0.25,
+        lng: -79.17,
+        total_capacity: 5,
+        is_owner_or_authorized: true,
+        services: [{ service_code: 'water' }],
+      })
+    ).rejects.toThrow(/mayor de 18 años/i);
+
+    await expect(
+      submitBrigadierCertificationOfflineFirst('minor-1', 100, [
+        { capability_type: 'skill', code: 'first_aid' },
+      ])
+    ).rejects.toThrow(/mayor de 18 años/i);
+  });
+
+  it('exige declaración legal de propiedad/autorización y registra albergue + servicios en sync_queue', async () => {
+    await db.users.put({
+      id: 'adult-1',
+      email: 'adulto@test.ec',
+      full_name: 'Familia Mendoza',
+      phone: '0988888888',
+      birth_date: '1990-03-10',
+      is_adult: true,
+      role: 'citizen',
+      brigadier_certified: false,
+      created_at: new Date().toISOString(),
+    });
+
+    await expect(
+      createShelterOfflineFirst('adult-1', {
+        title: 'Casa Mendoza',
+        address_reference: 'Barrio Zaracay',
+        lat: -0.253,
+        lng: -79.175,
+        total_capacity: 10,
+        is_owner_or_authorized: false,
+        services: [],
+      })
+    ).rejects.toThrow(/declaración jurada/i);
+
+    await createShelterOfflineFirst('adult-1', {
+      title: 'Casa Mendoza',
+      address_reference: 'Barrio Zaracay',
+      lat: -0.253,
+      lng: -79.175,
+      total_capacity: 10,
+      is_owner_or_authorized: true,
+      services: [
+        { service_code: 'water', notes: 'Cisterna 2000L' },
+        { service_code: 'backup_power' },
+      ],
+    });
+
+    const shelters = await db.shelters.toArray();
+    const services = await db.shelter_services.toArray();
+    const queue = await db.sync_queue.toArray();
+
+    expect(shelters).toHaveLength(1);
+    expect(services).toHaveLength(2);
+    expect(queue).toHaveLength(3);
+  });
+
+  it('gestiona check-in, cambio automático a estado full y check-out liberando cupos', async () => {
+    await db.shelters.put({
+      id: 'shelter-1',
+      user_id: 'owner-1',
+      title: 'Refugio Central',
+      address_reference: 'Centro',
+      lat: -0.25,
+      lng: -79.17,
+      total_capacity: 4,
+      occupied_spots: 0,
+      is_owner_or_authorized: true,
+      is_verified: true,
+      status: 'open',
+      updated_at: new Date().toISOString(),
+    });
+
+    await checkInToShelterOfflineFirst('citizen-1', {
+      shelter_id: 'shelter-1',
+      people_count: 4,
+      special_needs: 'Adulto mayor',
+    });
+
+    let shelter = await db.shelters.get('shelter-1');
+    expect(shelter?.occupied_spots).toBe(4);
+    expect(shelter?.status).toBe('full');
+
+    const activeStays = await db.shelter_stays.toArray();
+    expect(activeStays).toHaveLength(1);
+    const stay = activeStays[0]!;
+
+    await checkOutFromShelterOfflineFirst(stay.id);
+
+    shelter = await db.shelters.get('shelter-1');
+    expect(shelter?.occupied_spots).toBe(0);
+    expect(shelter?.status).toBe('open');
+  });
+
+  it('valida alertas ligeras (< 140 caracteres y < 2 KB) y las guarda offline', async () => {
+    await expect(
+      createAlertOfflineFirst('citizen-1', {
+        category: 'flood',
+        severity: 3,
+        message: 'A'.repeat(141),
+        lat: -0.25,
+        lng: -79.17,
+      })
+    ).rejects.toThrow(/140 caracteres/i);
+
+    const alert = await createAlertOfflineFirst('citizen-1', {
+      category: 'flood',
+      severity: 3,
+      message: 'Desbordamiento de río en vía principal, paso cerrado.',
+      lat: -0.25,
+      lng: -79.17,
+    });
+
+    const byteSize = new TextEncoder().encode(JSON.stringify(alert)).length;
+    expect(byteSize).toBeLessThan(2048);
+    expect(await db.alerts.count()).toBe(1);
+    expect(await db.sync_queue.count()).toBe(1);
+  });
+
+  it('certifica brigadistas (+18 y nota >= 80%) y completa el ciclo de una misión', async () => {
+    await db.users.put({
+      id: 'brig-1',
+      email: 'brigadista@test.ec',
+      full_name: 'Carlos Ruiz',
+      phone: '0977777777',
+      birth_date: '1995-08-20',
+      is_adult: true,
+      role: 'citizen',
+      brigadier_certified: false,
+      created_at: new Date().toISOString(),
+    });
+
+    await expect(
+      submitBrigadierCertificationOfflineFirst('brig-1', 60, [
+        { capability_type: 'skill', code: 'first_aid' },
+      ])
+    ).rejects.toThrow(/80%/i);
+
+    await submitBrigadierCertificationOfflineFirst('brig-1', 80, [
+      { capability_type: 'skill', code: 'water_rescue' },
+      { capability_type: 'equipment', code: 'vehicle_4x4', detail: 'Camioneta 4x4' },
+    ]);
+
+    const upgradedUser = await db.users.get('brig-1');
+    expect(upgradedUser?.role).toBe('brigadier');
+    expect(upgradedUser?.brigadier_certified).toBe(true);
+
+    const alert = await createAlertOfflineFirst('citizen-2', {
+      category: 'landslide',
+      severity: 3,
+      message: 'Deslizamiento bloquea acceso al barrio.',
+      lat: -0.26,
+      lng: -79.18,
+    });
+
+    await acceptMissionOfflineFirst('brig-1', alert.id);
+    const missions = await db.brigadier_missions.toArray();
+    expect(missions).toHaveLength(1);
+    const mission = missions[0]!;
+    expect((await db.alerts.get(alert.id))?.status).toBe('in_progress');
+
+    await updateMissionProgressOfflineFirst(
+      mission.id,
+      'resolved',
+      'Vía despejada con apoyo comunitario, sin heridos.'
+    );
+
+    expect((await db.brigadier_missions.get(mission.id))?.mission_status).toBe('resolved');
+    expect((await db.alerts.get(alert.id))?.status).toBe('resolved');
+  });
+});
