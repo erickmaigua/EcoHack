@@ -74,6 +74,10 @@ begin
       ('Admin guarda bitacora como la envia la app (upsert)', 'base', 'AD',
        $q$insert into public.audit_logs (id,admin_id,action,target_table,target_id) values (gen_random_uuid(),'{AD}','VERIFY_SHELTER','shelters','{S}')
           on conflict (id) do update set action = excluded.action$q$, 'permitido', null),
+      ('Upsert repetido no altera la bitacora ni da error', 'bitacora_fija', 'AD',
+       $q$insert into public.audit_logs (id,admin_id,action,target_table,target_id) values ('00000000-0000-4000-8000-000000000003','{AD}','VERIFY_SHELTER','shelters','{S}')
+          on conflict (id) do update set action = 'SUSPEND_SHELTER'$q$, 'sin cambio sin error',
+       $q$select action = 'VERIFY_SHELTER' from public.audit_logs where id = '00000000-0000-4000-8000-000000000003'$q$),
 
       ('Dueno no puede auto-verificar su albergue', 'albergue', 'U',
        $q$update public.shelters set is_verified = true where id = '{S}'$q$, 'sin cambio',
@@ -139,6 +143,10 @@ begin
         insert into public.audit_logs (admin_id,action,target_table,target_id)
         values (v_admin, 'X', 'shelters', s::uuid);
       end if;
+      if t.prep = 'bitacora_fija' then
+        insert into public.audit_logs (id,admin_id,action,target_table,target_id)
+        values ('00000000-0000-4000-8000-000000000003', v_admin, 'VERIFY_SHELTER', 'shelters', s::uuid);
+      end if;
       if t.prep = 'zona' then
         insert into public.risk_zones (province,canton,zone_name,hazard_type) values ('P','C','Z','flood');
       end if;
@@ -173,6 +181,9 @@ begin
 
     if v_err is not null and v_fase <> 'accion' then
       obtenido := 'error de ' || v_fase;
+    elsif t.esp = 'sin cambio sin error' and v_err is null then
+      -- el trigger descarta el update, asi que 0 filas es lo normal
+      obtenido := case when v_ok then t.esp else 'CAMBIO' end;
     elsif v_err is not null or v_filas = 0 then
       obtenido := 'bloqueado';
     elsif t.esp = 'sin cambio' then
