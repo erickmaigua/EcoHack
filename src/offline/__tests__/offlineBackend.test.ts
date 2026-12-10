@@ -317,4 +317,108 @@ describe('EcoHack Offline-First Backend & Reglas de Negocio', () => {
     expect(queue.some((q) => q.table === 'risk_zones' && q.operation === 'delete')).toBe(true);
     expect(await db.audit_logs.count()).toBe(3);
   });
+
+  it('incluye ciudadanos adultos pendientes de certificación para que Admin los verifique', async () => {
+    await db.users.bulkPut([
+      {
+        id: 'admin-1',
+        email: 'admin@ecohack.ec',
+        full_name: 'Admin Principal',
+        phone: null,
+        birth_date: '1988-01-01',
+        is_adult: true,
+        role: 'admin',
+        brigadier_certified: false,
+        created_at: new Date().toISOString(),
+      },
+      {
+        id: 'citizen-pending-1',
+        email: 'pendiente@ecohack.ec',
+        full_name: 'Luis Morales',
+        phone: '0955555555',
+        birth_date: '1993-06-15',
+        is_adult: true,
+        role: 'citizen',
+        brigadier_certified: false,
+        created_at: new Date().toISOString(),
+      },
+      {
+        id: 'minor-2',
+        email: 'menor2@ecohack.ec',
+        full_name: 'Joven Menor',
+        phone: null,
+        birth_date: '2011-05-10',
+        is_adult: false,
+        role: 'citizen',
+        brigadier_certified: false,
+        created_at: new Date().toISOString(),
+      },
+    ]);
+
+    const candidates = await db.users
+      .filter((u) => u.role !== 'admin' && u.is_adult)
+      .toArray();
+
+    expect(candidates.map((c) => c.id)).toEqual(['citizen-pending-1']);
+    expect(candidates[0]?.brigadier_certified).toBe(false);
+
+    await verifyOrSuspendBrigadierAdmin(
+      'admin-1',
+      'citizen-pending-1',
+      'verify',
+      'Certificación aprobada por Admin'
+    );
+
+    const verified = await db.users.get('citizen-pending-1');
+    expect(verified?.role).toBe('brigadier');
+    expect(verified?.brigadier_certified).toBe(true);
+  });
+
+  it('rechaza zonas sin geometría mapeable y acepta zonas con polígono GeoJSON válido', async () => {
+    await db.users.put({
+      id: 'admin-1',
+      email: 'admin@ecohack.ec',
+      full_name: 'Admin Principal',
+      phone: null,
+      birth_date: '1988-01-01',
+      is_adult: true,
+      role: 'admin',
+      brigadier_certified: false,
+      created_at: new Date().toISOString(),
+    });
+
+    await expect(
+      upsertRiskZoneAdmin('admin-1', {
+        province: 'Santo Domingo de los Tsáchilas',
+        canton: 'Santo Domingo',
+        zone_name: 'Zona Sin Coordenadas',
+        hazard_type: 'flood',
+        risk_level: 2,
+      })
+    ).rejects.toThrow(/polígono GeoJSON válido o coordenadas/i);
+
+    const polygon = {
+      type: 'Polygon',
+      coordinates: [
+        [
+          [-79.18, -0.25],
+          [-79.17, -0.25],
+          [-79.17, -0.26],
+          [-79.18, -0.26],
+          [-79.18, -0.25],
+        ],
+      ],
+    };
+
+    const withPolygon = await upsertRiskZoneAdmin('admin-1', {
+      province: 'Santo Domingo de los Tsáchilas',
+      canton: 'Santo Domingo',
+      zone_name: 'Zona Polígono Oficial',
+      hazard_type: 'flood',
+      risk_level: 3,
+      geojson_polygon: polygon,
+    });
+
+    expect(withPolygon.geojson_polygon).toEqual(polygon);
+  });
 });
