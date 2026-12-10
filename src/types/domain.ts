@@ -135,6 +135,18 @@ export interface RiskZone {
   updated_at: string;
 }
 
+export interface UpsertRiskZoneInput {
+  id?: string;
+  province: string;
+  canton: string;
+  zone_name: string;
+  hazard_type: string;
+  risk_level: Severity;
+  lat?: number | null;
+  lng?: number | null;
+  geojson_polygon?: unknown;
+}
+
 export interface AuditLog {
   id: string;
   admin_id: string;
@@ -189,8 +201,9 @@ export interface SyncQueueItem {
     | 'brigadier_missions'
     | 'brigadier_courses'
     | 'brigadier_capabilities'
+    | 'risk_zones'
     | 'audit_logs';
-  operation: 'upsert' | 'update';
+  operation: 'upsert' | 'update' | 'delete';
   record_id: string;
   payload: Record<string, unknown>;
   created_at: string;

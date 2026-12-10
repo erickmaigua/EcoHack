@@ -43,9 +43,10 @@ export function OfflineMap({
       zoomControl: false,
     });
 
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-      attribution: '&copy; OpenStreetMap &copy; CARTO',
-      maxZoom: 18,
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors',
+      maxZoom: 19,
+      crossOrigin: true,
     }).addTo(map);
 
     dynamicLayerRef.current = L.layerGroup().addTo(map);
@@ -144,7 +145,7 @@ export function OfflineMap({
     }
   }, [shelters, alerts, riskZones, userLocation, onSelectPin]);
 
-  return <div ref={mapContainerRef} className="w-full h-full min-h-[400px] bg-black z-0" />;
+  return <div ref={mapContainerRef} className="w-full h-full min-h-[400px] bg-slate-900 z-0" />;
 }
 
 export default OfflineMap;

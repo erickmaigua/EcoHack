@@ -4,8 +4,17 @@ import { db } from '../offline/dexieDb';
 import {
   publishOfficialAlertAdmin,
   verifyOrSuspendShelterAdmin,
+  verifyOrSuspendBrigadierAdmin,
+  upsertRiskZoneAdmin,
+  deleteRiskZoneAdmin,
 } from '../services/adminService';
-import type { AuditLog, RiskZone, CreateAlertInput } from '../types/domain';
+import type {
+  AuditLog,
+  RiskZone,
+  CreateAlertInput,
+  UpsertRiskZoneInput,
+  UserProfile,
+} from '../types/domain';
 
 export function useAdmin() {
   const currentUserMeta = useLiveQuery(() => db.app_meta.get('current_user_id'), []);
@@ -21,6 +30,15 @@ export function useAdmin() {
     async (): Promise<RiskZone[]> => db.risk_zones.toArray(),
     [],
     [] as RiskZone[]
+  );
+
+  const brigadiers = useLiveQuery(
+    async (): Promise<UserProfile[]> =>
+      db.users
+        .filter((u) => u.role === 'brigadier' || u.brigadier_certified)
+        .toArray(),
+    [],
+    [] as UserProfile[]
   );
 
   const publishOfficialAlert = useCallback(
@@ -39,10 +57,38 @@ export function useAdmin() {
     [currentUserId]
   );
 
+  const verifyOrSuspendBrigadier = useCallback(
+    async (brigadierId: string, action: 'verify' | 'suspend', reason: string) => {
+      if (!currentUserId) throw new Error('Sesión administrativa no encontrada.');
+      await verifyOrSuspendBrigadierAdmin(currentUserId, brigadierId, action, reason);
+    },
+    [currentUserId]
+  );
+
+  const saveRiskZone = useCallback(
+    async (data: UpsertRiskZoneInput, reason?: string) => {
+      if (!currentUserId) throw new Error('Sesión administrativa no encontrada.');
+      return upsertRiskZoneAdmin(currentUserId, data, reason);
+    },
+    [currentUserId]
+  );
+
+  const deleteRiskZone = useCallback(
+    async (zoneId: string, reason: string) => {
+      if (!currentUserId) throw new Error('Sesión administrativa no encontrada.');
+      await deleteRiskZoneAdmin(currentUserId, zoneId, reason);
+    },
+    [currentUserId]
+  );
+
   return {
     auditLogs,
     riskZones,
+    brigadiers,
     publishOfficialAlert,
     verifyOrSuspendShelter,
+    verifyOrSuspendBrigadier,
+    saveRiskZone,
+    deleteRiskZone,
   };
 }
