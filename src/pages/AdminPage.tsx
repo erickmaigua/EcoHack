@@ -16,7 +16,7 @@ const ACTIONS: Record<string, string> = {
   VERIFY_SHELTER: 'Verificó albergue',
   SUSPEND_SHELTER: 'Cerró albergue',
   PUBLISH_OFFICIAL_ALERT: 'Publicó alerta oficial',
-  VERIFY_BRIGADIER: 'Verificó brigadista',
+  VERIFY_BRIGADIER: 'Reactivó brigadista',
   SUSPEND_BRIGADIER: 'Suspendió brigadista',
   CREATE_RISK_ZONE: 'Creó zona de riesgo',
   UPDATE_RISK_ZONE: 'Actualizó zona de riesgo',
@@ -106,7 +106,7 @@ export default function AdminPage() {
     try {
       await verifyOrSuspendBrigadier(id, action, reason)
       setReasons((r) => ({ ...r, [key]: '' }))
-      toast(action === 'verify' ? 'Brigadista verificado' : 'Brigadista suspendido')
+      toast(action === 'verify' ? 'Brigadista reactivado' : 'Brigadista suspendido')
     } catch (err) {
       setErrors((e) => ({ ...e, [key]: err instanceof Error ? err.message : 'No se pudo actualizar el brigadista.' }))
     } finally {
@@ -255,9 +255,9 @@ export default function AdminPage() {
           </section>
 
           <section className="flex flex-col gap-3" aria-labelledby="h-brig">
-            <h2 id="h-brig" className="display-tight text-[18px]">Brigadistas y solicitudes</h2>
+            <h2 id="h-brig" className="display-tight text-[18px]">Brigadistas registrados</h2>
             {sortedBrigadiers.length === 0 ? (
-              <p className="rounded-card bg-superficie p-4 text-[14px] text-tinta-suave">No hay brigadistas ni solicitudes de certificación pendientes.</p>
+              <p className="rounded-card bg-superficie p-4 text-[14px] text-tinta-suave">No hay brigadistas certificados o suspendidos para auditar.</p>
             ) : (
               sortedBrigadiers.map((b) => {
                 const key = `b-${b.id}`
@@ -265,15 +265,15 @@ export default function AdminPage() {
                   <article key={b.id} className="rounded-card bg-superficie p-4">
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="display-tight mr-auto text-[16px]">{b.full_name}</h3>
-                      {b.brigadier_certified ? <Tag tone="ok" icon={BadgeCheck}>Certificado</Tag> : <Tag tone="alerta">Pendiente</Tag>}
+                      {b.brigadier_certified ? <Tag tone="ok" icon={BadgeCheck}>Certificado</Tag> : <Tag tone="alerta">Suspendido</Tag>}
                     </div>
                     <p className="text-[14px] text-tinta-suave">{b.email}{b.phone ? ` · ${b.phone}` : ''}</p>
                     <div className="mt-3 flex flex-col gap-2 sm:flex-row">
                       <label htmlFor={`rb-${b.id}`} className="sr-only">Motivo para {b.full_name}</label>
-                      <input id={`rb-${b.id}`} className={`${inputCls} sm:flex-1`} placeholder="Motivo, por ejemplo: credencial validada" value={reasons[key] ?? ''}
+                      <input id={`rb-${b.id}`} className={`${inputCls} sm:flex-1`} placeholder="Motivo, por ejemplo: credencial validada o suspensión" value={reasons[key] ?? ''}
                         onChange={(e) => setReasons((r) => ({ ...r, [key]: e.target.value }))} aria-invalid={!!errors[key]} />
                       <div className="flex gap-2">
-                        {!b.brigadier_certified && <Button icon={BadgeCheck} onClick={() => actBrigadier(b.id, 'verify')} busy={busy === key + 'verify'}>Verificar</Button>}
+                        {!b.brigadier_certified && <Button icon={BadgeCheck} onClick={() => actBrigadier(b.id, 'verify')} busy={busy === key + 'verify'}>Reactivar</Button>}
                         {b.brigadier_certified && <Button variant="secondary" icon={Ban} onClick={() => actBrigadier(b.id, 'suspend')} busy={busy === key + 'suspend'}>Suspender</Button>}
                       </div>
                     </div>
