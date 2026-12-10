@@ -3,9 +3,9 @@ import { db as dexieDb } from './dexieDb';
 import { processSyncQueue } from './syncQueue';
 
 /**
- * Descarga datos desde Supabase hacia IndexedDB respetando las políticas RLS:
- * - risk_zones: pública (anon y authenticated)
- * - shelters, alerts y demás tablas: solo con sesión activa (authenticated)
+- Descarga datos desde Supabase hacia IndexedDB respetando las políticas RLS:
+- - risk_zones: pública (anon y authenticated)
+- - shelters, alerts y demás tablas: solo con sesión activa (authenticated)
  */
 export async function pullRemoteData(): Promise<void> {
   if (!navigator.onLine) return;
@@ -32,7 +32,7 @@ export async function pullRemoteData(): Promise<void> {
   const [sheltersRes, servicesRes, alertsRes, missionsRes] = await Promise.all([
     supabase.from('shelters').select('*'),
     supabase.from('shelter_services').select('*'),
-    supabase.from('alerts').select('*').eq('is_active', true),
+    supabase.from('alerts').select('*').neq('status', 'resolved'),
     supabase.from('brigadier_missions').select('*'),
   ]);
 
@@ -51,8 +51,8 @@ export async function pullRemoteData(): Promise<void> {
 }
 
 /**
- * Ejecuta el ciclo completo: sube cambios pendientes en sync_queue (si hay sesión)
- * y actualiza la caché local en IndexedDB.
+- Ejecuta el ciclo completo: sube cambios pendientes en sync_queue (si hay sesión)
+- y actualiza la caché local en IndexedDB.
  */
 export async function syncAll(): Promise<void> {
   if (!navigator.onLine) return;
@@ -69,8 +69,8 @@ export async function syncAll(): Promise<void> {
 }
 
 /**
- * Escucha cambios de conectividad (online/offline) y de sesión de Supabase.
- * Compatible con el hook useOfflineStatus.
+- Escucha cambios de conectividad (online/offline) y de sesión de Supabase.
+- Compatible con el hook useOfflineStatus.
  */
 export function startNetworkSyncListener(
   onConnectivityChange?: (online: boolean) => void
