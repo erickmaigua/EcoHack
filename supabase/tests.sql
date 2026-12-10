@@ -84,6 +84,11 @@ begin
        $q$update public.shelters set status = 'open' where id = '{S}'$q$, 'sin cambio',
        $q$select status = 'closed' from public.shelters where id = '{S}'$q$),
 
+      ('Ciudadano no inserta zonas de riesgo', 'base', 'U',
+       $q$insert into public.risk_zones (province,canton,zone_name,hazard_type) values ('P','C','Z','flood')$q$, 'bloqueado', null),
+      ('No se puede cerrar un albergue ajeno', 'albergue', 'M',
+       $q$update public.shelters set status = 'closed' where id = '{S}'$q$, 'bloqueado', null),
+
       ('Sin sesion no se ven albergues', 'albergue', 'ANON',
        $q$select * from public.shelters$q$, 'bloqueado', null),
       ('Sin sesion si se ven zonas de riesgo', 'zona', 'ANON',
