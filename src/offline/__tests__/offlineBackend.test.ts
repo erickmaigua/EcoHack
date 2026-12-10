@@ -463,4 +463,36 @@ describe('EcoHack Offline-First Backend & Reglas de Negocio', () => {
 
     expect(withPolygon.geojson_polygon).toEqual(polygon);
   });
+
+  it('respalda y recupera la última ubicación conocida en almacenamiento local', async () => {
+    const store = new Map<string, string>();
+    Object.defineProperty(globalThis, 'localStorage', {
+      value: {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => {
+          store.set(k, v);
+        },
+        removeItem: (k: string) => {
+          store.delete(k);
+        },
+        clear: () => {
+          store.clear();
+        },
+      },
+      configurable: true,
+    });
+
+    const { saveLastKnownLocation, loadLastKnownLocation } = await import('../../components/useLocation');
+
+    expect(loadLastKnownLocation()).toBeNull();
+
+    saveLastKnownLocation({ lat: -0.2512, lng: -79.1719 });
+    const restored = loadLastKnownLocation();
+    expect(restored).not.toBeNull();
+    expect(restored?.lat).toBe(-0.2512);
+    expect(restored?.lng).toBe(-79.1719);
+
+    globalThis.localStorage.setItem('ecohack_last_location_v1', '{"lat":999,"lng":-79}');
+    expect(loadLastKnownLocation()).toBeNull();
+  });
 });
