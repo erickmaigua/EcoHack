@@ -70,10 +70,10 @@ export function OfflineMap({
     layerGroup.clearLayers();
 
     riskZones.forEach((zone) => {
-      if (zone.geojson_polygon) {
-        const color =
-          zone.risk_level === 3 ? '#ef4444' : zone.risk_level === 2 ? '#f97316' : '#eab308';
+      const color =
+        zone.risk_level === 3 ? '#ef4444' : zone.risk_level === 2 ? '#f97316' : '#eab308';
 
+      if (zone.geojson_polygon) {
         const geoLayer = L.geoJSON(
           zone.geojson_polygon as Parameters<typeof L.geoJSON>[0],
           {
@@ -89,6 +89,20 @@ export function OfflineMap({
           onSelectPin?.({ type: 'risk_zone', id: zone.id, data: zone })
         );
         geoLayer.addTo(layerGroup);
+      } else if (typeof zone.lat === 'number' && typeof zone.lng === 'number') {
+        const zoneCircle = L.circle([zone.lat, zone.lng], {
+          radius: 350,
+          color,
+          weight: 2,
+          fillColor: color,
+          fillOpacity: 0.25,
+        });
+
+        zoneCircle.bindTooltip(`${zone.zone_name} (${zone.hazard_type})`);
+        zoneCircle.on('click', () =>
+          onSelectPin?.({ type: 'risk_zone', id: zone.id, data: zone })
+        );
+        zoneCircle.addTo(layerGroup);
       }
     });
 

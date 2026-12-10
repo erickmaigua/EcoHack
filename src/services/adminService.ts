@@ -8,6 +8,21 @@ import type {
   UpsertRiskZoneInput,
 } from '../types/domain';
 
+function isValidGeoJsonGeometry(value: unknown): boolean {
+  if (!value || typeof value !== 'object') return false;
+  const obj = value as Record<string, unknown>;
+  if (obj.type === 'Polygon' || obj.type === 'MultiPolygon') {
+    return Array.isArray(obj.coordinates) && obj.coordinates.length > 0;
+  }
+  if (obj.type === 'Feature') {
+    return isValidGeoJsonGeometry(obj.geometry);
+  }
+  if (obj.type === 'FeatureCollection') {
+    return Array.isArray(obj.features) && obj.features.some(isValidGeoJsonGeometry);
+  }
+  return false;
+}
+
 async function assertAdmin(adminId: string): Promise<void> {
   const admin = await db.users.get(adminId);
   if (!admin || admin.role !== 'admin') {
@@ -136,6 +151,30 @@ export async function upsertRiskZoneAdmin(
   }
 
   const existing = input.id ? await db.risk_zones.get(input.id) : undefined;
+  const resolvedLat = input.lat !== undefined ? input.lat : (existing?.lat ?? null);
+  const resolvedLng = input.lng !== undefined ? input.lng : (existing?.lng ?? null);
+  const resolvedPolygon =
+    input.geojson_polygon !== undefined
+      ? input.geojson_polygon
+      : (existing?.geojson_polygon ?? null);
+
+  if (resolvedPolygon !== null && !isValidGeoJsonGeometry(resolvedPolygon)) {
+    throw new Error('El polígono GeoJSON debe ser un Polygon, MultiPolygon o Feature válido.');
+  }
+
+  const hasValidCoords =
+    typeof resolvedLat === 'number' &&
+    Number.isFinite(resolvedLat) &&
+    typeof resolvedLng === 'number' &&
+    Number.isFinite(resolvedLng);
+  const hasValidPolygon = isValidGeoJsonGeometry(resolvedPolygon);
+
+  if (!hasValidPolygon && !hasValidCoords) {
+    throw new Error(
+      'La zona debe incluir un polígono GeoJSON válido o coordenadas (latitud y longitud) para poder mostrarse en el mapa.'
+    );
+  }
+
   const zone: RiskZone = {
     id: existing?.id ?? input.id ?? crypto.randomUUID(),
     province,
@@ -143,12 +182,9 @@ export async function upsertRiskZoneAdmin(
     zone_name: zoneName,
     hazard_type: hazardType,
     risk_level: input.risk_level,
-    lat: input.lat !== undefined ? input.lat : (existing?.lat ?? null),
-    lng: input.lng !== undefined ? input.lng : (existing?.lng ?? null),
-    geojson_polygon:
-      input.geojson_polygon !== undefined
-        ? input.geojson_polygon
-        : (existing?.geojson_polygon ?? null),
+    lat: resolvedLat,
+    lng: resolvedLng,
+    geojson_polygon: resolvedPolygon,
     updated_at: new Date().toISOString(),
   };
 

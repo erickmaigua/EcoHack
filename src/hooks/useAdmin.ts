@@ -35,7 +35,7 @@ export function useAdmin() {
   const brigadiers = useLiveQuery(
     async (): Promise<UserProfile[]> =>
       db.users
-        .filter((u) => u.role === 'brigadier' || u.brigadier_certified)
+        .filter((u) => u.role !== 'admin' && u.is_adult)
         .toArray(),
     [],
     [] as UserProfile[]

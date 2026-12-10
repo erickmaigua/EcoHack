@@ -35,6 +35,7 @@ interface ZoneFormState {
   risk_level: Severity
   lat: string
   lng: string
+  geojson_polygon: string
   reason: string
 }
 
@@ -46,7 +47,23 @@ const EMPTY_ZONE_FORM: ZoneFormState = {
   risk_level: 2,
   lat: '',
   lng: '',
+  geojson_polygon: '',
   reason: '',
+}
+
+function buildSquarePolygon(lat: number, lng: number, delta = 0.003) {
+  return {
+    type: 'Polygon',
+    coordinates: [
+      [
+        [Number((lng - delta).toFixed(6)), Number((lat - delta).toFixed(6))],
+        [Number((lng + delta).toFixed(6)), Number((lat - delta).toFixed(6))],
+        [Number((lng + delta).toFixed(6)), Number((lat + delta).toFixed(6))],
+        [Number((lng - delta).toFixed(6)), Number((lat + delta).toFixed(6))],
+        [Number((lng - delta).toFixed(6)), Number((lat - delta).toFixed(6))],
+      ],
+    ],
+  }
 }
 
 /** Panel cerrado para role === 'admin' (RF-08). */
@@ -127,21 +144,54 @@ export default function AdminPage() {
       risk_level: zone.risk_level,
       lat: zone.lat != null ? String(zone.lat) : '',
       lng: zone.lng != null ? String(zone.lng) : '',
+      geojson_polygon: zone.geojson_polygon ? JSON.stringify(zone.geojson_polygon, null, 2) : '',
       reason: '',
     })
     setZoneError('')
     setZoneFormOpen(true)
   }
 
+  const generatePolygonFromCoords = () => {
+    const latNum = Number(zoneForm.lat)
+    const lngNum = Number(zoneForm.lng)
+    if (zoneForm.lat.trim() === '' || zoneForm.lng.trim() === '' || Number.isNaN(latNum) || Number.isNaN(lngNum)) {
+      return setZoneError('Ingresa latitud y longitud válidas para generar el polígono.')
+    }
+    setZoneError('')
+    setZoneForm((f) => ({
+      ...f,
+      geojson_polygon: JSON.stringify(buildSquarePolygon(latNum, lngNum), null, 2),
+    }))
+  }
+
   const submitZone = async () => {
     if (!zoneForm.zone_name.trim() || !zoneForm.canton.trim() || !zoneForm.province.trim() || !zoneForm.hazard_type.trim()) {
-      return setZoneError('Completa provincia, cantón, nombre de zona y amenaza.')
+      return setZoneError('Completa provincia, cantón, nombre de zona y tipo de amenaza.')
     }
-    const latNum = zoneForm.lat.trim() === '' ? null : Number(zoneForm.lat)
-    const lngNum = zoneForm.lng.trim() === '' ? null : Number(zoneForm.lng)
+    const latEmpty = zoneForm.lat.trim() === ''
+    const lngEmpty = zoneForm.lng.trim() === ''
+    if (latEmpty !== lngEmpty) {
+      return setZoneError('Si ingresas coordenadas, debes completar tanto latitud como longitud.')
+    }
+    const latNum = latEmpty ? null : Number(zoneForm.lat)
+    const lngNum = lngEmpty ? null : Number(zoneForm.lng)
     if ((latNum !== null && Number.isNaN(latNum)) || (lngNum !== null && Number.isNaN(lngNum))) {
       return setZoneError('Latitud y longitud deben ser números válidos.')
     }
+
+    let parsedPolygon: unknown = null
+    if (zoneForm.geojson_polygon.trim() !== '') {
+      try {
+        parsedPolygon = JSON.parse(zoneForm.geojson_polygon)
+      } catch {
+        return setZoneError('El polígono GeoJSON no tiene un formato JSON válido.')
+      }
+    }
+
+    if (parsedPolygon === null && (latNum === null || lngNum === null)) {
+      return setZoneError('Debes ingresar un polígono GeoJSON válido o coordenadas (latitud y longitud) para que la zona se dibuje en el mapa.')
+    }
+
     setZoneError('')
     setBusy('save-zone')
     try {
@@ -155,6 +205,7 @@ export default function AdminPage() {
           risk_level: zoneForm.risk_level,
           lat: latNum,
           lng: lngNum,
+          geojson_polygon: parsedPolygon,
         },
         zoneForm.reason || undefined
       )
@@ -225,9 +276,9 @@ export default function AdminPage() {
           </section>
 
           <section className="flex flex-col gap-3" aria-labelledby="h-brig">
-            <h2 id="h-brig" className="display-tight text-[18px]">Brigadistas</h2>
+            <h2 id="h-brig" className="display-tight text-[18px]">Brigadistas y postulantes</h2>
             {sortedBrigadiers.length === 0 ? (
-              <p className="rounded-card bg-superficie p-4 text-[14px] text-tinta-suave">No hay brigadistas registrados para revisar.</p>
+              <p className="rounded-card bg-superficie p-4 text-[14px] text-tinta-suave">No hay brigadistas ni ciudadanos mayores de edad para revisar.</p>
             ) : (
               sortedBrigadiers.map((b) => {
                 const key = `b-${b.id}`
@@ -244,7 +295,7 @@ export default function AdminPage() {
                         onChange={(e) => setReasons((r) => ({ ...r, [key]: e.target.value }))} aria-invalid={!!errors[key]} />
                       <div className="flex gap-2">
                         {!b.brigadier_certified && <Button icon={BadgeCheck} onClick={() => actBrigadier(b.id, 'verify')} busy={busy === key + 'verify'}>Verificar</Button>}
-                        <Button variant="secondary" icon={Ban} onClick={() => actBrigadier(b.id, 'suspend')} busy={busy === key + 'suspend'}>Suspender</Button>
+                        {b.brigadier_certified && <Button variant="secondary" icon={Ban} onClick={() => actBrigadier(b.id, 'suspend')} busy={busy === key + 'suspend'}>Suspender</Button>}
                       </div>
                     </div>
                     {errors[key] && <p className="mt-1.5 text-sm font-bold text-senal-texto">{errors[key]}</p>}
@@ -284,11 +335,35 @@ export default function AdminPage() {
                   </select>
                   <input className={inputCls} placeholder="Motivo en bitácora (opcional)" value={zoneForm.reason}
                     onChange={(e) => setZoneForm((f) => ({ ...f, reason: e.target.value }))} />
-                  <input className={inputCls} placeholder="Latitud (opcional)" value={zoneForm.lat}
+                  <input className={inputCls} placeholder="Latitud (ej. -0.2532)" value={zoneForm.lat}
                     onChange={(e) => setZoneForm((f) => ({ ...f, lat: e.target.value }))} />
-                  <input className={inputCls} placeholder="Longitud (opcional)" value={zoneForm.lng}
+                  <input className={inputCls} placeholder="Longitud (ej. -79.1754)" value={zoneForm.lng}
                     onChange={(e) => setZoneForm((f) => ({ ...f, lng: e.target.value }))} />
                 </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label htmlFor="zone-geojson" className="text-[13px] font-bold text-tinta-suave">
+                      Polígono GeoJSON (o usa latitud/longitud)
+                    </label>
+                    <button
+                      type="button"
+                      onClick={generatePolygonFromCoords}
+                      className="text-[12px] font-bold underline text-tinta"
+                    >
+                      Generar polígono desde lat/lng
+                    </button>
+                  </div>
+                  <textarea
+                    id="zone-geojson"
+                    rows={4}
+                    className={`${inputCls} font-mono text-[12px]`}
+                    placeholder='{"type":"Polygon","coordinates":[[[-79.18,-0.25],[-79.17,-0.25],[-79.17,-0.26],[-79.18,-0.26],[-79.18,-0.25]]]}'
+                    value={zoneForm.geojson_polygon}
+                    onChange={(e) => setZoneForm((f) => ({ ...f, geojson_polygon: e.target.value }))}
+                  />
+                </div>
+
                 {zoneError && <p className="text-sm font-bold text-senal-texto">{zoneError}</p>}
                 <div className="flex flex-wrap gap-2 pt-1">
                   <Button onClick={submitZone} busy={busy === 'save-zone'}>Guardar zona</Button>
@@ -301,13 +376,17 @@ export default function AdminPage() {
               {riskZones.map((z) => {
                 const delKey = `z-${z.id}`
                 const isDeleting = deletingZoneId === z.id
+                const hasGeometry = Boolean(z.geojson_polygon) || (typeof z.lat === 'number' && typeof z.lng === 'number')
                 return (
                   <li key={z.id} className="flex flex-col gap-2 p-3.5">
                     <div className="flex items-center gap-3">
                       <span className={`grid size-8 shrink-0 place-items-center rounded-md display-tight text-[14px] ${z.risk_level === 3 ? 'bg-sev-3 text-white' : z.risk_level === 2 ? 'bg-sev-2 text-[#10231F]' : 'bg-sev-1 text-[#10231F]'}`}>{z.risk_level}</span>
                       <div className="min-w-0 flex-1">
                         <p className="font-bold">{z.zone_name}</p>
-                        <p className="text-[14px] text-tinta-suave">{z.hazard_type}, riesgo {LEVEL[z.risk_level].toLowerCase()}, {z.canton}</p>
+                        <p className="text-[14px] text-tinta-suave">
+                          {z.hazard_type}, riesgo {LEVEL[z.risk_level].toLowerCase()}, {z.canton}
+                          {!hasGeometry ? ' · Sin geometría en mapa' : z.geojson_polygon ? ' · Polígono GeoJSON' : ' · Punto en mapa'}
+                        </p>
                       </div>
                       <div className="flex shrink-0 gap-1.5">
                         <Button variant="secondary" icon={Pencil} onClick={() => openEditZone(z)}>Editar</Button>
