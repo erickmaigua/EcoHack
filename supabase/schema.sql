@@ -337,7 +337,11 @@ begin
    where id = new.user_id
      and birth_date <= current_date - interval '18 years'
      and exists (select 1 from brigadier_courses c where c.user_id = new.user_id and c.passed)
-     and exists (select 1 from brigadier_capabilities k where k.user_id = new.user_id);
+     and exists (select 1 from brigadier_capabilities k where k.user_id = new.user_id)
+     and not coalesce((select action = 'SUSPEND_BRIGADIER' from audit_logs
+                       where target_table = 'users' and target_id = new.user_id
+                         and action in ('VERIFY_BRIGADIER','SUSPEND_BRIGADIER')
+                       order by created_at desc limit 1), false);
   return null;
 end $$;
 

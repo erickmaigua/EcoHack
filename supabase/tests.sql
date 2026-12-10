@@ -54,6 +54,10 @@ begin
        $q$insert into public.brigadier_courses (user_id,score,passed) values ('{U}',100,true);
           insert into public.brigadier_capabilities (user_id,capability_type,code) values ('{U}','skill','first_aid')$q$, 'permitido',
        $q$select brigadier_certified from public.users where id = '{U}'$q$),
+      ('Brigadista suspendido no vuelve a certificarse', 'brigadista_suspendido', 'U',
+       $q$insert into public.brigadier_courses (user_id,score,passed) values ('{U}',100,true);
+          insert into public.brigadier_capabilities (user_id,capability_type,code) values ('{U}','skill','first_aid')$q$, 'sin cambio',
+       $q$select not brigadier_certified and role = 'citizen' from public.users where id = '{U}'$q$),
       ('No certificado no toma misiones', 'alerta', 'U',
        $q$insert into public.brigadier_missions (alert_id,brigadier_id) values ('{A}','{U}')$q$, 'bloqueado', null),
       ('Certificado si toma misiones', 'certificado', 'U',
@@ -109,6 +113,7 @@ begin
       delete from public.brigadier_courses where user_id in (v_adulto, v_menor);
       delete from public.brigadier_capabilities where user_id in (v_adulto, v_menor);
       update public.users set role = 'citizen', brigadier_certified = false where id in (v_adulto, v_menor);
+      delete from public.audit_logs where target_table = 'users' and target_id in (v_adulto, v_menor);
 
       if t.prep in ('albergue', 'suspendido') then
         insert into public.shelters (id,user_id,title,address_reference,lat,lng,total_capacity,is_owner_or_authorized)
@@ -125,6 +130,10 @@ begin
       end if;
       if t.prep = 'certificado' then
         update public.users set role = 'brigadier', brigadier_certified = true where id = v_adulto;
+      end if;
+      if t.prep = 'brigadista_suspendido' then
+        insert into public.audit_logs (admin_id,action,target_table,target_id)
+        values (v_admin, 'SUSPEND_BRIGADIER', 'users', v_adulto);
       end if;
       if t.prep = 'bitacora' then
         insert into public.audit_logs (admin_id,action,target_table,target_id)
