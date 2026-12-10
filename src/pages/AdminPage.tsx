@@ -1,4 +1,4 @@
-import { BadgeCheck, Ban, Megaphone } from 'lucide-react'
+import { BadgeCheck, Ban, Megaphone, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import AlertModal from '../components/AlertModal'
@@ -9,28 +9,75 @@ import { Button, Tag, inputCls } from '../components/ui'
 import { useAdmin } from '../hooks/useAdmin'
 import { useAuth } from '../hooks/useAuth'
 import { useShelters } from '../hooks/useShelters'
+import type { RiskZone, Severity } from '../types/domain'
 
 const ACTIONS: Record<string, string> = {
+  VERIFY_SHELTER: 'Verificó albergue',
+  SUSPEND_SHELTER: 'Cerró albergue',
+  PUBLISH_OFFICIAL_ALERT: 'Publicó alerta oficial',
+  VERIFY_BRIGADIER: 'Verificó brigadista',
+  SUSPEND_BRIGADIER: 'Suspendió brigadista',
+  CREATE_RISK_ZONE: 'Creó zona de riesgo',
+  UPDATE_RISK_ZONE: 'Actualizó zona de riesgo',
+  DELETE_RISK_ZONE: 'Eliminó zona de riesgo',
   verify_shelter: 'Verificó albergue',
   close_shelter: 'Cerró albergue',
   publish_official_alert: 'Publicó alerta oficial',
 }
 const LEVEL = { 1: 'Bajo', 2: 'Medio', 3: 'Alto' } as const
 
+interface ZoneFormState {
+  id?: string
+  province: string
+  canton: string
+  zone_name: string
+  hazard_type: string
+  risk_level: Severity
+  lat: string
+  lng: string
+  reason: string
+}
+
+const EMPTY_ZONE_FORM: ZoneFormState = {
+  province: 'Santo Domingo de los Tsáchilas',
+  canton: 'Santo Domingo',
+  zone_name: '',
+  hazard_type: 'Inundación',
+  risk_level: 2,
+  lat: '',
+  lng: '',
+  reason: '',
+}
+
 /** Panel cerrado para role === 'admin' (RF-08). */
 export default function AdminPage() {
   const { user } = useAuth()
   const { shelters } = useShelters()
-  const { auditLogs, riskZones, verifyOrSuspendShelter } = useAdmin()
+  const {
+    auditLogs,
+    riskZones,
+    brigadiers,
+    verifyOrSuspendShelter,
+    verifyOrSuspendBrigadier,
+    saveRiskZone,
+    deleteRiskZone,
+  } = useAdmin()
   const toast = useToast()
   const [official, setOfficial] = useState(false)
   const [reasons, setReasons] = useState<Record<string, string>>({})
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState<string | null>(null)
 
+  const [zoneFormOpen, setZoneFormOpen] = useState(false)
+  const [zoneForm, setZoneForm] = useState<ZoneFormState>(EMPTY_ZONE_FORM)
+  const [zoneError, setZoneError] = useState('')
+  const [deletingZoneId, setDeletingZoneId] = useState<string | null>(null)
+
   if (user?.role !== 'admin') return <Navigate to="/" replace />
 
   const review = shelters.filter((s) => s.status !== 'closed').sort((a, b) => Number(a.is_verified) - Number(b.is_verified))
+  const sortedBrigadiers = [...brigadiers].sort((a, b) => Number(a.brigadier_certified) - Number(b.brigadier_certified))
+
   const act = async (id: string, action: 'verify' | 'close') => {
     const reason = (reasons[id] ?? '').trim()
     if (reason.length < 4) return setErrors((e) => ({ ...e, [id]: 'Escribe el motivo; queda en la bitácora.' }))
@@ -40,11 +87,111 @@ export default function AdminPage() {
       await verifyOrSuspendShelter(id, action, reason)
       setReasons((r) => ({ ...r, [id]: '' }))
       toast(action === 'verify' ? 'Albergue verificado' : 'Albergue cerrado')
+    } catch (err) {
+      setErrors((e) => ({ ...e, [id]: err instanceof Error ? err.message : 'No se pudo actualizar el albergue.' }))
     } finally {
       setBusy(null)
     }
   }
-  const titleOf = (table: string, id: string) => (table === 'shelters' ? shelters.find((s) => s.id === id)?.title : undefined) ?? id.slice(0, 8)
+
+  const actBrigadier = async (id: string, action: 'verify' | 'suspend') => {
+    const key = `b-${id}`
+    const reason = (reasons[key] ?? '').trim()
+    if (reason.length < 4) return setErrors((e) => ({ ...e, [key]: 'Escribe el motivo; queda en la bitácora.' }))
+    setErrors((e) => ({ ...e, [key]: '' }))
+    setBusy(key + action)
+    try {
+      await verifyOrSuspendBrigadier(id, action, reason)
+      setReasons((r) => ({ ...r, [key]: '' }))
+      toast(action === 'verify' ? 'Brigadista verificado' : 'Brigadista suspendido')
+    } catch (err) {
+      setErrors((e) => ({ ...e, [key]: err instanceof Error ? err.message : 'No se pudo actualizar el brigadista.' }))
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const openNewZone = () => {
+    setZoneForm(EMPTY_ZONE_FORM)
+    setZoneError('')
+    setZoneFormOpen(true)
+  }
+
+  const openEditZone = (zone: RiskZone) => {
+    setZoneForm({
+      id: zone.id,
+      province: zone.province,
+      canton: zone.canton,
+      zone_name: zone.zone_name,
+      hazard_type: zone.hazard_type,
+      risk_level: zone.risk_level,
+      lat: zone.lat != null ? String(zone.lat) : '',
+      lng: zone.lng != null ? String(zone.lng) : '',
+      reason: '',
+    })
+    setZoneError('')
+    setZoneFormOpen(true)
+  }
+
+  const submitZone = async () => {
+    if (!zoneForm.zone_name.trim() || !zoneForm.canton.trim() || !zoneForm.province.trim() || !zoneForm.hazard_type.trim()) {
+      return setZoneError('Completa provincia, cantón, nombre de zona y amenaza.')
+    }
+    const latNum = zoneForm.lat.trim() === '' ? null : Number(zoneForm.lat)
+    const lngNum = zoneForm.lng.trim() === '' ? null : Number(zoneForm.lng)
+    if ((latNum !== null && Number.isNaN(latNum)) || (lngNum !== null && Number.isNaN(lngNum))) {
+      return setZoneError('Latitud y longitud deben ser números válidos.')
+    }
+    setZoneError('')
+    setBusy('save-zone')
+    try {
+      await saveRiskZone(
+        {
+          id: zoneForm.id,
+          province: zoneForm.province,
+          canton: zoneForm.canton,
+          zone_name: zoneForm.zone_name,
+          hazard_type: zoneForm.hazard_type,
+          risk_level: zoneForm.risk_level,
+          lat: latNum,
+          lng: lngNum,
+        },
+        zoneForm.reason || undefined
+      )
+      toast(zoneForm.id ? 'Zona de riesgo actualizada' : 'Zona de riesgo creada')
+      setZoneFormOpen(false)
+      setZoneForm(EMPTY_ZONE_FORM)
+    } catch (err) {
+      setZoneError(err instanceof Error ? err.message : 'No se pudo guardar la zona.')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const confirmDeleteZone = async (zoneId: string) => {
+    const key = `z-${zoneId}`
+    const reason = (reasons[key] ?? '').trim()
+    if (reason.length < 4) return setErrors((e) => ({ ...e, [key]: 'Escribe el motivo; queda en la bitácora.' }))
+    setErrors((e) => ({ ...e, [key]: '' }))
+    setBusy(key)
+    try {
+      await deleteRiskZone(zoneId, reason)
+      setReasons((r) => ({ ...r, [key]: '' }))
+      setDeletingZoneId(null)
+      toast('Zona de riesgo eliminada')
+    } catch (err) {
+      setErrors((e) => ({ ...e, [key]: err instanceof Error ? err.message : 'No se pudo eliminar la zona.' }))
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const titleOf = (table: string, id: string) => {
+    if (table === 'shelters') return shelters.find((s) => s.id === id)?.title ?? id.slice(0, 8)
+    if (table === 'users') return brigadiers.find((b) => b.id === id)?.full_name ?? id.slice(0, 8)
+    if (table === 'risk_zones') return riskZones.find((z) => z.id === id)?.zone_name ?? id.slice(0, 8)
+    return id.slice(0, 8)
+  }
 
   return (
     <div className="pb-28 lg:pb-10">
@@ -53,42 +200,135 @@ export default function AdminPage() {
       </PageHeader>
 
       <div className="mx-auto grid max-w-6xl gap-6 p-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:p-6">
-        <section className="flex flex-col gap-3" aria-labelledby="h-rev">
-          <h2 id="h-rev" className="display-tight text-[18px]">Albergues</h2>
-          {review.map((s) => (
-            <article key={s.id} className="rounded-card bg-superficie p-4">
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className="display-tight mr-auto text-[16px]">{s.title}</h3>
-                {s.is_verified ? <Tag tone="ok" icon={BadgeCheck}>Verificado</Tag> : <Tag tone="alerta">Sin verificar</Tag>}
-              </div>
-              <p className="text-[14px] text-tinta-suave">{s.address_reference}, {s.occupied_spots} de {s.total_capacity} ocupados</p>
-              <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-                <label htmlFor={`r-${s.id}`} className="sr-only">Motivo para {s.title}</label>
-                <input id={`r-${s.id}`} className={`${inputCls} sm:flex-1`} placeholder="Motivo, por ejemplo: visita en sitio" value={reasons[s.id] ?? ''}
-                  onChange={(e) => setReasons((r) => ({ ...r, [s.id]: e.target.value }))} aria-invalid={!!errors[s.id]} />
-                <div className="flex gap-2">
-                  {!s.is_verified && <Button icon={BadgeCheck} onClick={() => act(s.id, 'verify')} busy={busy === s.id + 'verify'}>Verificar</Button>}
-                  <Button variant="secondary" icon={Ban} onClick={() => act(s.id, 'close')} busy={busy === s.id + 'close'}>Cerrar</Button>
+        <div className="flex flex-col gap-6">
+          <section className="flex flex-col gap-3" aria-labelledby="h-rev">
+            <h2 id="h-rev" className="display-tight text-[18px]">Albergues</h2>
+            {review.map((s) => (
+              <article key={s.id} className="rounded-card bg-superficie p-4">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="display-tight mr-auto text-[16px]">{s.title}</h3>
+                  {s.is_verified ? <Tag tone="ok" icon={BadgeCheck}>Verificado</Tag> : <Tag tone="alerta">Sin verificar</Tag>}
                 </div>
-              </div>
-              {errors[s.id] && <p className="mt-1.5 text-sm font-bold text-senal-texto">{errors[s.id]}</p>}
-            </article>
-          ))}
-        </section>
+                <p className="text-[14px] text-tinta-suave">{s.address_reference}, {s.occupied_spots} de {s.total_capacity} ocupados</p>
+                <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                  <label htmlFor={`r-${s.id}`} className="sr-only">Motivo para {s.title}</label>
+                  <input id={`r-${s.id}`} className={`${inputCls} sm:flex-1`} placeholder="Motivo, por ejemplo: visita en sitio" value={reasons[s.id] ?? ''}
+                    onChange={(e) => setReasons((r) => ({ ...r, [s.id]: e.target.value }))} aria-invalid={!!errors[s.id]} />
+                  <div className="flex gap-2">
+                    {!s.is_verified && <Button icon={BadgeCheck} onClick={() => act(s.id, 'verify')} busy={busy === s.id + 'verify'}>Verificar</Button>}
+                    <Button variant="secondary" icon={Ban} onClick={() => act(s.id, 'close')} busy={busy === s.id + 'close'}>Cerrar</Button>
+                  </div>
+                </div>
+                {errors[s.id] && <p className="mt-1.5 text-sm font-bold text-senal-texto">{errors[s.id]}</p>}
+              </article>
+            ))}
+          </section>
+
+          <section className="flex flex-col gap-3" aria-labelledby="h-brig">
+            <h2 id="h-brig" className="display-tight text-[18px]">Brigadistas</h2>
+            {sortedBrigadiers.length === 0 ? (
+              <p className="rounded-card bg-superficie p-4 text-[14px] text-tinta-suave">No hay brigadistas registrados para revisar.</p>
+            ) : (
+              sortedBrigadiers.map((b) => {
+                const key = `b-${b.id}`
+                return (
+                  <article key={b.id} className="rounded-card bg-superficie p-4">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="display-tight mr-auto text-[16px]">{b.full_name}</h3>
+                      {b.brigadier_certified ? <Tag tone="ok" icon={BadgeCheck}>Certificado</Tag> : <Tag tone="alerta">Pendiente</Tag>}
+                    </div>
+                    <p className="text-[14px] text-tinta-suave">{b.email}{b.phone ? ` · ${b.phone}` : ''}</p>
+                    <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                      <label htmlFor={`rb-${b.id}`} className="sr-only">Motivo para {b.full_name}</label>
+                      <input id={`rb-${b.id}`} className={`${inputCls} sm:flex-1`} placeholder="Motivo, por ejemplo: credencial validada" value={reasons[key] ?? ''}
+                        onChange={(e) => setReasons((r) => ({ ...r, [key]: e.target.value }))} aria-invalid={!!errors[key]} />
+                      <div className="flex gap-2">
+                        {!b.brigadier_certified && <Button icon={BadgeCheck} onClick={() => actBrigadier(b.id, 'verify')} busy={busy === key + 'verify'}>Verificar</Button>}
+                        <Button variant="secondary" icon={Ban} onClick={() => actBrigadier(b.id, 'suspend')} busy={busy === key + 'suspend'}>Suspender</Button>
+                      </div>
+                    </div>
+                    {errors[key] && <p className="mt-1.5 text-sm font-bold text-senal-texto">{errors[key]}</p>}
+                  </article>
+                )
+              })
+            )}
+          </section>
+        </div>
 
         <div className="flex flex-col gap-6">
           <section aria-labelledby="h-zonas">
-            <h2 id="h-zonas" className="display-tight mb-3 text-[18px]">Zonas de riesgo</h2>
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <h2 id="h-zonas" className="display-tight text-[18px]">Zonas de riesgo</h2>
+              {!zoneFormOpen && (
+                <Button variant="secondary" icon={Plus} onClick={openNewZone}>Nueva zona</Button>
+              )}
+            </div>
+
+            {zoneFormOpen && (
+              <div className="mb-3 flex flex-col gap-2.5 rounded-card bg-superficie p-4">
+                <h3 className="display-tight text-[15px]">{zoneForm.id ? 'Editar zona de riesgo' : 'Registrar zona de riesgo'}</h3>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <input className={inputCls} placeholder="Nombre de la zona" value={zoneForm.zone_name}
+                    onChange={(e) => setZoneForm((f) => ({ ...f, zone_name: e.target.value }))} />
+                  <input className={inputCls} placeholder="Tipo de amenaza (ej. Inundación)" value={zoneForm.hazard_type}
+                    onChange={(e) => setZoneForm((f) => ({ ...f, hazard_type: e.target.value }))} />
+                  <input className={inputCls} placeholder="Provincia" value={zoneForm.province}
+                    onChange={(e) => setZoneForm((f) => ({ ...f, province: e.target.value }))} />
+                  <input className={inputCls} placeholder="Cantón" value={zoneForm.canton}
+                    onChange={(e) => setZoneForm((f) => ({ ...f, canton: e.target.value }))} />
+                  <select className={inputCls} aria-label="Nivel de riesgo" value={zoneForm.risk_level}
+                    onChange={(e) => setZoneForm((f) => ({ ...f, risk_level: Number(e.target.value) as Severity }))}>
+                    <option value={1}>Nivel 1 — Riesgo bajo</option>
+                    <option value={2}>Nivel 2 — Riesgo medio</option>
+                    <option value={3}>Nivel 3 — Riesgo alto</option>
+                  </select>
+                  <input className={inputCls} placeholder="Motivo en bitácora (opcional)" value={zoneForm.reason}
+                    onChange={(e) => setZoneForm((f) => ({ ...f, reason: e.target.value }))} />
+                  <input className={inputCls} placeholder="Latitud (opcional)" value={zoneForm.lat}
+                    onChange={(e) => setZoneForm((f) => ({ ...f, lat: e.target.value }))} />
+                  <input className={inputCls} placeholder="Longitud (opcional)" value={zoneForm.lng}
+                    onChange={(e) => setZoneForm((f) => ({ ...f, lng: e.target.value }))} />
+                </div>
+                {zoneError && <p className="text-sm font-bold text-senal-texto">{zoneError}</p>}
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <Button onClick={submitZone} busy={busy === 'save-zone'}>Guardar zona</Button>
+                  <Button variant="secondary" onClick={() => { setZoneFormOpen(false); setZoneError('') }}>Cancelar</Button>
+                </div>
+              </div>
+            )}
+
             <ul className="divide-y divide-linea rounded-card bg-superficie">
-              {riskZones.map((z) => (
-                <li key={z.id} className="flex items-center gap-3 p-3.5">
-                  <span className={`grid size-8 shrink-0 place-items-center rounded-md display-tight text-[14px] ${z.risk_level === 3 ? 'bg-sev-3 text-white' : z.risk_level === 2 ? 'bg-sev-2 text-[#10231F]' : 'bg-sev-1 text-[#10231F]'}`}>{z.risk_level}</span>
-                  <div className="min-w-0">
-                    <p className="font-bold">{z.zone_name}</p>
-                    <p className="text-[14px] text-tinta-suave">{z.hazard_type}, riesgo {LEVEL[z.risk_level].toLowerCase()}, {z.canton}</p>
-                  </div>
-                </li>
-              ))}
+              {riskZones.map((z) => {
+                const delKey = `z-${z.id}`
+                const isDeleting = deletingZoneId === z.id
+                return (
+                  <li key={z.id} className="flex flex-col gap-2 p-3.5">
+                    <div className="flex items-center gap-3">
+                      <span className={`grid size-8 shrink-0 place-items-center rounded-md display-tight text-[14px] ${z.risk_level === 3 ? 'bg-sev-3 text-white' : z.risk_level === 2 ? 'bg-sev-2 text-[#10231F]' : 'bg-sev-1 text-[#10231F]'}`}>{z.risk_level}</span>
+                      <div className="min-w-0 flex-1">
+                        <p className="font-bold">{z.zone_name}</p>
+                        <p className="text-[14px] text-tinta-suave">{z.hazard_type}, riesgo {LEVEL[z.risk_level].toLowerCase()}, {z.canton}</p>
+                      </div>
+                      <div className="flex shrink-0 gap-1.5">
+                        <Button variant="secondary" icon={Pencil} onClick={() => openEditZone(z)}>Editar</Button>
+                        <Button variant="secondary" icon={Trash2} onClick={() => { setDeletingZoneId(isDeleting ? null : z.id); setErrors((e) => ({ ...e, [delKey]: '' })) }}>Eliminar</Button>
+                      </div>
+                    </div>
+
+                    {isDeleting && (
+                      <div className="flex flex-col gap-2 pt-1 sm:flex-row">
+                        <input className={`${inputCls} sm:flex-1`} placeholder="Motivo de eliminación" value={reasons[delKey] ?? ''}
+                          onChange={(e) => setReasons((r) => ({ ...r, [delKey]: e.target.value }))} aria-invalid={!!errors[delKey]} />
+                        <div className="flex gap-2">
+                          <Button onClick={() => confirmDeleteZone(z.id)} busy={busy === delKey}>Confirmar</Button>
+                          <Button variant="secondary" onClick={() => setDeletingZoneId(null)}>Cancelar</Button>
+                        </div>
+                      </div>
+                    )}
+                    {errors[delKey] && <p className="text-sm font-bold text-senal-texto">{errors[delKey]}</p>}
+                  </li>
+                )
+              })}
             </ul>
           </section>
 

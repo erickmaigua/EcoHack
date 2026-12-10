@@ -37,6 +37,10 @@ export function OfflineMap({
   useEffect(() => {
     if (!mapContainerRef.current || mapInstanceRef.current) return;
 
+    if ('caches' in window) {
+      void caches.delete('osm-map-tiles');
+    }
+
     const map = L.map(mapContainerRef.current, {
       center: userLocation ? [userLocation.lat, userLocation.lng] : DEFAULT_CENTER,
       zoom: 13,
