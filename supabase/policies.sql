@@ -27,7 +27,7 @@ grant select, insert, update on public.users, public.shelter_stays, public.alert
   public.brigadier_missions, public.brigadier_courses to authenticated;
 grant select, insert, update, delete on public.shelters, public.shelter_services,
   public.brigadier_capabilities, public.risk_zones to authenticated;
-grant select, insert on public.audit_logs to authenticated;
+grant select, insert, update on public.audit_logs to authenticated;
 grant select on public.risk_zones to anon;
 grant all on all tables in schema public to service_role;
 
@@ -130,12 +130,17 @@ drop policy if exists zones_write on public.risk_zones;
 create policy zones_write on public.risk_zones for all to authenticated
   using (private.is_admin()) with check (private.is_admin());
 
--- audit_logs: solo admin; no se editan ni borran
+-- audit_logs: solo admin; no se borran. El update solo existe para el upsert de la app:
+-- el trigger audit_logs_immutable (schema.sql) lo descarta.
 drop policy if exists audit_select on public.audit_logs;
 create policy audit_select on public.audit_logs for select to authenticated
   using (private.is_admin());
 drop policy if exists audit_insert on public.audit_logs;
 create policy audit_insert on public.audit_logs for insert to authenticated
+  with check (private.is_admin() and admin_id = auth.uid());
+drop policy if exists audit_update on public.audit_logs;
+create policy audit_update on public.audit_logs for update to authenticated
+  using (private.is_admin())
   with check (private.is_admin() and admin_id = auth.uid());
 
 commit;

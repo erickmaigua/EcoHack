@@ -155,9 +155,9 @@ $$;
 
 create or replace function private.closed_by_admin(p_shelter uuid) returns boolean
 language sql stable security definer set search_path = public as $$
-  select coalesce((select action = 'close' from audit_logs
+  select coalesce((select action = 'SUSPEND_SHELTER' from audit_logs
                    where target_table = 'shelters' and target_id = p_shelter
-                     and action in ('verify','close')
+                     and action in ('VERIFY_SHELTER','SUSPEND_SHELTER')
                    order by created_at desc limit 1), false);
 $$;
 
@@ -337,7 +337,11 @@ begin
    where id = new.user_id
      and birth_date <= current_date - interval '18 years'
      and exists (select 1 from brigadier_courses c where c.user_id = new.user_id and c.passed)
-     and exists (select 1 from brigadier_capabilities k where k.user_id = new.user_id);
+     and exists (select 1 from brigadier_capabilities k where k.user_id = new.user_id)
+     and not coalesce((select action = 'SUSPEND_BRIGADIER' from audit_logs
+                       where target_table = 'users' and target_id = new.user_id
+                         and action in ('VERIFY_BRIGADIER','SUSPEND_BRIGADIER')
+                       order by created_at desc limit 1), false);
   return null;
 end $$;
 
@@ -346,5 +350,15 @@ for each row execute function private.certify_brigadier();
 
 create or replace trigger certify_from_capability after insert on public.brigadier_capabilities
 for each row execute function private.certify_brigadier();
+
+-- audit_logs: inmutable; el upsert de la app que reintenta un id ya guardado no cambia nada
+create or replace function private.audit_logs_immutable() returns trigger
+language plpgsql set search_path = public as $$
+begin
+  return null;
+end $$;
+
+create or replace trigger audit_logs_immutable before update on public.audit_logs
+for each row execute function private.audit_logs_immutable();
 
 commit;
