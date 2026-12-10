@@ -406,7 +406,6 @@ describe('EcoHack Offline-First Backend & Reglas de Negocio', () => {
       created_at: new Date().toISOString(),
     });
 
-    // Rechaza zona sin geometría ni coordenadas
     await expect(
       upsertRiskZoneAdmin('admin-1', {
         province: 'Santo Domingo de los Tsáchilas',
@@ -417,7 +416,6 @@ describe('EcoHack Offline-First Backend & Reglas de Negocio', () => {
       })
     ).rejects.toThrow(/polígono GeoJSON oficial\/validado o coordenadas/i);
 
-    // Rechaza GeoJSON con anillo no cerrado (solo 3 puntos distintos)
     await expect(
       upsertRiskZoneAdmin('admin-1', {
         province: 'Santo Domingo de los Tsáchilas',
@@ -438,7 +436,6 @@ describe('EcoHack Offline-First Backend & Reglas de Negocio', () => {
       })
     ).rejects.toThrow(/anillos cerrados/i);
 
-    // Acepta GeoJSON Polygon cerrado válido
     const polygon = {
       type: 'Polygon',
       coordinates: [
@@ -494,5 +491,44 @@ describe('EcoHack Offline-First Backend & Reglas de Negocio', () => {
 
     globalThis.localStorage.setItem('ecohack_last_location_v1', '{"lat":999,"lng":-79}');
     expect(loadLastKnownLocation()).toBeNull();
+  });
+
+  it('permite que un mismo anfitrión adulto registre múltiples inmuebles como albergues', async () => {
+    await db.users.put({
+      id: 'host-multi-1',
+      email: 'anfitrion@test.ec',
+      full_name: 'María Vega',
+      phone: '0981111111',
+      birth_date: '1987-07-14',
+      is_adult: true,
+      role: 'citizen',
+      brigadier_certified: false,
+      created_at: new Date().toISOString(),
+    });
+
+    const first = await createShelterOfflineFirst('host-multi-1', {
+      title: 'Casa Principal Vega',
+      address_reference: 'Barrio Zaracay, calle 1',
+      lat: -0.251,
+      lng: -79.172,
+      total_capacity: 6,
+      is_owner_or_authorized: true,
+      services: [{ service_code: 'water' }],
+    });
+
+    const second = await createShelterOfflineFirst('host-multi-1', {
+      title: 'Local Comercial Vega',
+      address_reference: 'Av. Quito y Tsáchila',
+      lat: -0.258,
+      lng: -79.181,
+      total_capacity: 12,
+      is_owner_or_authorized: true,
+      services: [{ service_code: 'backup_power' }, { service_code: 'first_aid' }],
+    });
+
+    expect(first.id).not.toBe(second.id);
+    const owned = await db.shelters.where('user_id').equals('host-multi-1').toArray();
+    expect(owned).toHaveLength(2);
+    expect(await db.sync_queue.count()).toBe(5);
   });
 });
