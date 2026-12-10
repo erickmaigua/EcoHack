@@ -85,24 +85,25 @@ export function OfflineMap({
           }
         );
 
+        geoLayer.bindTooltip(`${zone.zone_name} (${zone.hazard_type})`);
         geoLayer.on('click', () =>
           onSelectPin?.({ type: 'risk_zone', id: zone.id, data: zone })
         );
         geoLayer.addTo(layerGroup);
       } else if (typeof zone.lat === 'number' && typeof zone.lng === 'number') {
-        const zoneCircle = L.circle([zone.lat, zone.lng], {
-          radius: 350,
-          color,
+        const zoneMarker = L.circleMarker([zone.lat, zone.lng], {
+          radius: 10,
+          color: '#1e293b',
           weight: 2,
           fillColor: color,
-          fillOpacity: 0.25,
+          fillOpacity: 0.9,
         });
 
-        zoneCircle.bindTooltip(`${zone.zone_name} (${zone.hazard_type})`);
-        zoneCircle.on('click', () =>
+        zoneMarker.bindTooltip(`${zone.zone_name} (${zone.hazard_type})`);
+        zoneMarker.on('click', () =>
           onSelectPin?.({ type: 'risk_zone', id: zone.id, data: zone })
         );
-        zoneCircle.addTo(layerGroup);
+        zoneMarker.addTo(layerGroup);
       }
     });
 

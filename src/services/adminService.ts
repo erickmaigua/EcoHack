@@ -8,17 +8,56 @@ import type {
   UpsertRiskZoneInput,
 } from '../types/domain';
 
-function isValidGeoJsonGeometry(value: unknown): boolean {
+function isValidPosition(pos: unknown): pos is [number, number] {
+  if (!Array.isArray(pos) || pos.length < 2) return false;
+  const [lng, lat] = pos;
+  return (
+    typeof lng === 'number' &&
+    Number.isFinite(lng) &&
+    lng >= -180 &&
+    lng <= 180 &&
+    typeof lat === 'number' &&
+    Number.isFinite(lat) &&
+    lat >= -90 &&
+    lat <= 90
+  );
+}
+
+function isValidLinearRing(ring: unknown): boolean {
+  if (!Array.isArray(ring) || ring.length < 4) return false;
+  if (!ring.every(isValidPosition)) return false;
+  const first = ring[0] as [number, number];
+  const last = ring[ring.length - 1] as [number, number];
+  return first[0] === last[0] && first[1] === last[1];
+}
+
+function isValidPolygonRings(rings: unknown): boolean {
+  return Array.isArray(rings) && rings.length > 0 && rings.every(isValidLinearRing);
+}
+
+export function isValidGeoJsonGeometry(value: unknown): boolean {
   if (!value || typeof value !== 'object') return false;
   const obj = value as Record<string, unknown>;
-  if (obj.type === 'Polygon' || obj.type === 'MultiPolygon') {
-    return Array.isArray(obj.coordinates) && obj.coordinates.length > 0;
+
+  if (obj.type === 'Polygon') {
+    return isValidPolygonRings(obj.coordinates);
+  }
+  if (obj.type === 'MultiPolygon') {
+    return (
+      Array.isArray(obj.coordinates) &&
+      obj.coordinates.length > 0 &&
+      obj.coordinates.every(isValidPolygonRings)
+    );
   }
   if (obj.type === 'Feature') {
     return isValidGeoJsonGeometry(obj.geometry);
   }
   if (obj.type === 'FeatureCollection') {
-    return Array.isArray(obj.features) && obj.features.some(isValidGeoJsonGeometry);
+    return (
+      Array.isArray(obj.features) &&
+      obj.features.length > 0 &&
+      obj.features.every(isValidGeoJsonGeometry)
+    );
   }
   return false;
 }
@@ -159,19 +198,25 @@ export async function upsertRiskZoneAdmin(
       : (existing?.geojson_polygon ?? null);
 
   if (resolvedPolygon !== null && !isValidGeoJsonGeometry(resolvedPolygon)) {
-    throw new Error('El polígono GeoJSON debe ser un Polygon, MultiPolygon o Feature válido.');
+    throw new Error(
+      'El GeoJSON debe ser un Polygon, MultiPolygon o Feature válido con anillos cerrados [lng, lat].'
+    );
   }
 
   const hasValidCoords =
     typeof resolvedLat === 'number' &&
     Number.isFinite(resolvedLat) &&
+    resolvedLat >= -90 &&
+    resolvedLat <= 90 &&
     typeof resolvedLng === 'number' &&
-    Number.isFinite(resolvedLng);
+    Number.isFinite(resolvedLng) &&
+    resolvedLng >= -180 &&
+    resolvedLng <= 180;
   const hasValidPolygon = isValidGeoJsonGeometry(resolvedPolygon);
 
   if (!hasValidPolygon && !hasValidCoords) {
     throw new Error(
-      'La zona debe incluir un polígono GeoJSON válido o coordenadas (latitud y longitud) para poder mostrarse en el mapa.'
+      'La zona debe incluir un polígono GeoJSON oficial/validado o coordenadas válidas (latitud y longitud) para mostrarse en el mapa.'
     );
   }
 

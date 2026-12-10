@@ -33,10 +33,25 @@ export function useAdmin() {
   );
 
   const brigadiers = useLiveQuery(
-    async (): Promise<UserProfile[]> =>
-      db.users
-        .filter((u) => u.role !== 'admin' && u.is_adult)
-        .toArray(),
+    async (): Promise<UserProfile[]> => {
+      const [courses, capabilities, users] = await Promise.all([
+        db.brigadier_courses.toArray(),
+        db.brigadier_capabilities.toArray(),
+        db.users.toArray(),
+      ]);
+
+      const applicantIds = new Set<string>([
+        ...courses.map((c) => c.user_id),
+        ...capabilities.map((c) => c.user_id),
+      ]);
+
+      return users.filter(
+        (u) =>
+          u.role !== 'admin' &&
+          u.is_adult &&
+          (u.role === 'brigadier' || u.brigadier_certified || applicantIds.has(u.id))
+      );
+    },
     [],
     [] as UserProfile[]
   );

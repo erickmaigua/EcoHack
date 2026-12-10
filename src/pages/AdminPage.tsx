@@ -9,6 +9,7 @@ import { Button, Tag, inputCls } from '../components/ui'
 import { useAdmin } from '../hooks/useAdmin'
 import { useAuth } from '../hooks/useAuth'
 import { useShelters } from '../hooks/useShelters'
+import { isValidGeoJsonGeometry } from '../services/adminService'
 import type { RiskZone, Severity } from '../types/domain'
 
 const ACTIONS: Record<string, string> = {
@@ -49,21 +50,6 @@ const EMPTY_ZONE_FORM: ZoneFormState = {
   lng: '',
   geojson_polygon: '',
   reason: '',
-}
-
-function buildSquarePolygon(lat: number, lng: number, delta = 0.003) {
-  return {
-    type: 'Polygon',
-    coordinates: [
-      [
-        [Number((lng - delta).toFixed(6)), Number((lat - delta).toFixed(6))],
-        [Number((lng + delta).toFixed(6)), Number((lat - delta).toFixed(6))],
-        [Number((lng + delta).toFixed(6)), Number((lat + delta).toFixed(6))],
-        [Number((lng - delta).toFixed(6)), Number((lat + delta).toFixed(6))],
-        [Number((lng - delta).toFixed(6)), Number((lat - delta).toFixed(6))],
-      ],
-    ],
-  }
 }
 
 /** Panel cerrado para role === 'admin' (RF-08). */
@@ -151,19 +137,6 @@ export default function AdminPage() {
     setZoneFormOpen(true)
   }
 
-  const generatePolygonFromCoords = () => {
-    const latNum = Number(zoneForm.lat)
-    const lngNum = Number(zoneForm.lng)
-    if (zoneForm.lat.trim() === '' || zoneForm.lng.trim() === '' || Number.isNaN(latNum) || Number.isNaN(lngNum)) {
-      return setZoneError('Ingresa latitud y longitud válidas para generar el polígono.')
-    }
-    setZoneError('')
-    setZoneForm((f) => ({
-      ...f,
-      geojson_polygon: JSON.stringify(buildSquarePolygon(latNum, lngNum), null, 2),
-    }))
-  }
-
   const submitZone = async () => {
     if (!zoneForm.zone_name.trim() || !zoneForm.canton.trim() || !zoneForm.province.trim() || !zoneForm.hazard_type.trim()) {
       return setZoneError('Completa provincia, cantón, nombre de zona y tipo de amenaza.')
@@ -175,8 +148,11 @@ export default function AdminPage() {
     }
     const latNum = latEmpty ? null : Number(zoneForm.lat)
     const lngNum = lngEmpty ? null : Number(zoneForm.lng)
-    if ((latNum !== null && Number.isNaN(latNum)) || (lngNum !== null && Number.isNaN(lngNum))) {
-      return setZoneError('Latitud y longitud deben ser números válidos.')
+    if (
+      (latNum !== null && (Number.isNaN(latNum) || latNum < -90 || latNum > 90)) ||
+      (lngNum !== null && (Number.isNaN(lngNum) || lngNum < -180 || lngNum > 180))
+    ) {
+      return setZoneError('Ingresa coordenadas válidas (latitud entre -90 y 90, longitud entre -180 y 180).')
     }
 
     let parsedPolygon: unknown = null
@@ -186,10 +162,13 @@ export default function AdminPage() {
       } catch {
         return setZoneError('El polígono GeoJSON no tiene un formato JSON válido.')
       }
+      if (!isValidGeoJsonGeometry(parsedPolygon)) {
+        return setZoneError('El GeoJSON debe ser un Polygon, MultiPolygon o Feature válido con anillos cerrados [lng, lat].')
+      }
     }
 
     if (parsedPolygon === null && (latNum === null || lngNum === null)) {
-      return setZoneError('Debes ingresar un polígono GeoJSON válido o coordenadas (latitud y longitud) para que la zona se dibuje en el mapa.')
+      return setZoneError('Debes ingresar coordenadas (latitud y longitud) para ubicar el marcador o un polígono GeoJSON oficial.')
     }
 
     setZoneError('')
@@ -276,9 +255,9 @@ export default function AdminPage() {
           </section>
 
           <section className="flex flex-col gap-3" aria-labelledby="h-brig">
-            <h2 id="h-brig" className="display-tight text-[18px]">Brigadistas y postulantes</h2>
+            <h2 id="h-brig" className="display-tight text-[18px]">Brigadistas y solicitudes</h2>
             {sortedBrigadiers.length === 0 ? (
-              <p className="rounded-card bg-superficie p-4 text-[14px] text-tinta-suave">No hay brigadistas ni ciudadanos mayores de edad para revisar.</p>
+              <p className="rounded-card bg-superficie p-4 text-[14px] text-tinta-suave">No hay brigadistas ni solicitudes de certificación pendientes.</p>
             ) : (
               sortedBrigadiers.map((b) => {
                 const key = `b-${b.id}`
@@ -342,18 +321,9 @@ export default function AdminPage() {
                 </div>
 
                 <div className="flex flex-col gap-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <label htmlFor="zone-geojson" className="text-[13px] font-bold text-tinta-suave">
-                      Polígono GeoJSON (o usa latitud/longitud)
-                    </label>
-                    <button
-                      type="button"
-                      onClick={generatePolygonFromCoords}
-                      className="text-[12px] font-bold underline text-tinta"
-                    >
-                      Generar polígono desde lat/lng
-                    </button>
-                  </div>
+                  <label htmlFor="zone-geojson" className="text-[13px] font-bold text-tinta-suave">
+                    Polígono GeoJSON oficial/validado (opcional si usas coordenadas de marcador)
+                  </label>
                   <textarea
                     id="zone-geojson"
                     rows={4}
@@ -385,7 +355,7 @@ export default function AdminPage() {
                         <p className="font-bold">{z.zone_name}</p>
                         <p className="text-[14px] text-tinta-suave">
                           {z.hazard_type}, riesgo {LEVEL[z.risk_level].toLowerCase()}, {z.canton}
-                          {!hasGeometry ? ' · Sin geometría en mapa' : z.geojson_polygon ? ' · Polígono GeoJSON' : ' · Punto en mapa'}
+                          {!hasGeometry ? ' · Sin geometría en mapa' : z.geojson_polygon ? ' · Polígono oficial' : ' · Marcador en mapa'}
                         </p>
                       </div>
                       <div className="flex shrink-0 gap-1.5">
