@@ -1,7 +1,12 @@
 import { db, enqueueSync } from '../offline/dexieDb';
 import { processSyncQueue } from '../offline/syncQueue';
 import { createAlertOfflineFirst } from './alertService';
-import type { AuditLog, CreateAlertInput } from '../types/domain';
+import type {
+  AuditLog,
+  CreateAlertInput,
+  RiskZone,
+  UpsertRiskZoneInput,
+} from '../types/domain';
 
 async function assertAdmin(adminId: string): Promise<void> {
   const admin = await db.users.get(adminId);
@@ -60,6 +65,138 @@ export async function verifyOrSuspendShelterAdmin(
   await db.transaction('rw', [db.shelters, db.audit_logs, db.sync_queue], async () => {
     await db.shelters.update(shelterId, updates);
     await enqueueSync('shelters', 'update', shelterId, updates);
+
+    await db.audit_logs.put(log);
+    await enqueueSync('audit_logs', 'upsert', log.id, log as unknown as Record<string, unknown>);
+  });
+
+  void processSyncQueue();
+}
+
+export async function verifyOrSuspendBrigadierAdmin(
+  adminId: string,
+  brigadierId: string,
+  action: 'verify' | 'suspend',
+  reason: string
+): Promise<void> {
+  await assertAdmin(adminId);
+
+  const targetUser = await db.users.get(brigadierId);
+  if (!targetUser) throw new Error('Usuario no encontrado.');
+  if (targetUser.role === 'admin') {
+    throw new Error('No se puede modificar el estado de brigadista de un administrador.');
+  }
+  if (action === 'verify' && !targetUser.is_adult) {
+    throw new Error('Solo mayores de 18 años pueden ser verificados como brigadistas.');
+  }
+
+  const updates =
+    action === 'verify'
+      ? { role: 'brigadier' as const, brigadier_certified: true }
+      : { role: 'citizen' as const, brigadier_certified: false };
+
+  const log: AuditLog = {
+    id: crypto.randomUUID(),
+    admin_id: adminId,
+    action: action === 'verify' ? 'VERIFY_BRIGADIER' : 'SUSPEND_BRIGADIER',
+    target_table: 'users',
+    target_id: brigadierId,
+    reason: reason.trim() || null,
+    created_at: new Date().toISOString(),
+  };
+
+  await db.transaction('rw', [db.users, db.audit_logs, db.sync_queue], async () => {
+    await db.users.update(brigadierId, updates);
+    await enqueueSync('users', 'update', brigadierId, updates);
+
+    await db.audit_logs.put(log);
+    await enqueueSync('audit_logs', 'upsert', log.id, log as unknown as Record<string, unknown>);
+  });
+
+  void processSyncQueue();
+}
+
+export async function upsertRiskZoneAdmin(
+  adminId: string,
+  input: UpsertRiskZoneInput,
+  reason?: string
+): Promise<RiskZone> {
+  await assertAdmin(adminId);
+
+  const province = input.province.trim();
+  const canton = input.canton.trim();
+  const zoneName = input.zone_name.trim();
+  const hazardType = input.hazard_type.trim();
+
+  if (!province || !canton || !zoneName || !hazardType) {
+    throw new Error('Provincia, cantón, nombre de zona y tipo de amenaza son obligatorios.');
+  }
+  if (![1, 2, 3].includes(input.risk_level)) {
+    throw new Error('El nivel de riesgo debe ser 1, 2 o 3.');
+  }
+
+  const existing = input.id ? await db.risk_zones.get(input.id) : undefined;
+  const zone: RiskZone = {
+    id: existing?.id ?? input.id ?? crypto.randomUUID(),
+    province,
+    canton,
+    zone_name: zoneName,
+    hazard_type: hazardType,
+    risk_level: input.risk_level,
+    lat: input.lat !== undefined ? input.lat : (existing?.lat ?? null),
+    lng: input.lng !== undefined ? input.lng : (existing?.lng ?? null),
+    geojson_polygon:
+      input.geojson_polygon !== undefined
+        ? input.geojson_polygon
+        : (existing?.geojson_polygon ?? null),
+    updated_at: new Date().toISOString(),
+  };
+
+  const log: AuditLog = {
+    id: crypto.randomUUID(),
+    admin_id: adminId,
+    action: existing ? 'UPDATE_RISK_ZONE' : 'CREATE_RISK_ZONE',
+    target_table: 'risk_zones',
+    target_id: zone.id,
+    reason: reason?.trim() || `${zone.zone_name} (${zone.canton})`,
+    created_at: new Date().toISOString(),
+  };
+
+  await db.transaction('rw', [db.risk_zones, db.audit_logs, db.sync_queue], async () => {
+    await db.risk_zones.put(zone);
+    await enqueueSync('risk_zones', 'upsert', zone.id, zone as unknown as Record<string, unknown>);
+
+    await db.audit_logs.put(log);
+    await enqueueSync('audit_logs', 'upsert', log.id, log as unknown as Record<string, unknown>);
+  });
+
+  void processSyncQueue();
+  return zone;
+}
+
+export async function deleteRiskZoneAdmin(
+  adminId: string,
+  zoneId: string,
+  reason: string
+): Promise<void> {
+  await assertAdmin(adminId);
+
+  const existing = await db.risk_zones.get(zoneId);
+  if (!existing) throw new Error('Zona de riesgo no encontrada.');
+
+  const log: AuditLog = {
+    id: crypto.randomUUID(),
+    admin_id: adminId,
+    action: 'DELETE_RISK_ZONE',
+    target_table: 'risk_zones',
+    target_id: zoneId,
+    reason: reason.trim() || existing.zone_name,
+    created_at: new Date().toISOString(),
+  };
+
+  await db.transaction('rw', [db.risk_zones, db.audit_logs, db.sync_queue], async () => {
+    await db.risk_zones.delete(zoneId);
+    await enqueueSync('risk_zones', 'delete', zoneId, { id: zoneId });
 
     await db.audit_logs.put(log);
     await enqueueSync('audit_logs', 'upsert', log.id, log as unknown as Record<string, unknown>);
