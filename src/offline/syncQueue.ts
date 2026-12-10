@@ -25,6 +25,13 @@ export async function processSyncQueue(): Promise<void> {
             .eq('id', item.record_id);
 
           if (error) throw error;
+        } else if (item.operation === 'delete') {
+          const { error } = await supabase
+            .from(item.table)
+            .delete()
+            .eq('id', item.record_id);
+
+          if (error) throw error;
         }
 
         await db.sync_queue.delete(item.id);

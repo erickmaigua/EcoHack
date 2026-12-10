@@ -13,6 +13,11 @@ import {
   acceptMissionOfflineFirst,
   updateMissionProgressOfflineFirst,
 } from '../../services/brigadierService';
+import {
+  verifyOrSuspendBrigadierAdmin,
+  upsertRiskZoneAdmin,
+  deleteRiskZoneAdmin,
+} from '../../services/adminService';
 
 describe('EcoHack Offline-First Backend & Reglas de Negocio', () => {
   beforeEach(async () => {
@@ -215,5 +220,101 @@ describe('EcoHack Offline-First Backend & Reglas de Negocio', () => {
 
     expect((await db.brigadier_missions.get(mission.id))?.mission_status).toBe('resolved');
     expect((await db.alerts.get(alert.id))?.status).toBe('resolved');
+  });
+
+  it('permite al admin verificar y suspender brigadistas registrando audit_logs y sync_queue', async () => {
+    await db.users.bulkPut([
+      {
+        id: 'admin-1',
+        email: 'admin@ecohack.ec',
+        full_name: 'Admin Principal',
+        phone: null,
+        birth_date: '1988-01-01',
+        is_adult: true,
+        role: 'admin',
+        brigadier_certified: false,
+        created_at: new Date().toISOString(),
+      },
+      {
+        id: 'brig-2',
+        email: 'brig2@ecohack.ec',
+        full_name: 'Ana Torres',
+        phone: '0966666666',
+        birth_date: '1994-04-12',
+        is_adult: true,
+        role: 'citizen',
+        brigadier_certified: false,
+        created_at: new Date().toISOString(),
+      },
+    ]);
+
+    await verifyOrSuspendBrigadierAdmin('admin-1', 'brig-2', 'verify', 'Validación documental aprobada');
+    let brig = await db.users.get('brig-2');
+    expect(brig?.role).toBe('brigadier');
+    expect(brig?.brigadier_certified).toBe(true);
+
+    await verifyOrSuspendBrigadierAdmin('admin-1', 'brig-2', 'suspend', 'Incumplimiento de protocolo');
+    brig = await db.users.get('brig-2');
+    expect(brig?.role).toBe('citizen');
+    expect(brig?.brigadier_certified).toBe(false);
+
+    const logs = await db.audit_logs.toArray();
+    expect(logs).toHaveLength(2);
+    expect(logs.map((l) => l.action)).toEqual(
+      expect.arrayContaining(['VERIFY_BRIGADIER', 'SUSPEND_BRIGADIER'])
+    );
+    expect(await db.sync_queue.count()).toBe(4);
+  });
+
+  it('gestiona zonas de riesgo offline-first (crear, actualizar, eliminar) con bitácora y sin inventar polígonos', async () => {
+    await db.users.put({
+      id: 'admin-1',
+      email: 'admin@ecohack.ec',
+      full_name: 'Admin Principal',
+      phone: null,
+      birth_date: '1988-01-01',
+      is_adult: true,
+      role: 'admin',
+      brigadier_certified: false,
+      created_at: new Date().toISOString(),
+    });
+
+    const created = await upsertRiskZoneAdmin(
+      'admin-1',
+      {
+        province: 'Santo Domingo de los Tsáchilas',
+        canton: 'Santo Domingo',
+        zone_name: 'Sector Río Toachi',
+        hazard_type: 'flood',
+        risk_level: 3,
+        lat: -0.253,
+        lng: -79.175,
+      },
+      'Registro inicial oficial'
+    );
+
+    expect(created.geojson_polygon).toBeNull();
+    expect(await db.risk_zones.count()).toBe(1);
+
+    await upsertRiskZoneAdmin(
+      'admin-1',
+      {
+        id: created.id,
+        province: created.province,
+        canton: created.canton,
+        zone_name: created.zone_name,
+        hazard_type: created.hazard_type,
+        risk_level: 2,
+      },
+      'Actualización nivel de alerta'
+    );
+    expect((await db.risk_zones.get(created.id))?.risk_level).toBe(2);
+
+    await deleteRiskZoneAdmin('admin-1', created.id, 'Zona reclasificada');
+    expect(await db.risk_zones.count()).toBe(0);
+
+    const queue = await db.sync_queue.toArray();
+    expect(queue.some((q) => q.table === 'risk_zones' && q.operation === 'delete')).toBe(true);
+    expect(await db.audit_logs.count()).toBe(3);
   });
 });
