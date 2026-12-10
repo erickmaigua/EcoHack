@@ -8,6 +8,60 @@ import type {
   UpsertRiskZoneInput,
 } from '../types/domain';
 
+function isValidPosition(pos: unknown): pos is [number, number] {
+  if (!Array.isArray(pos) || pos.length < 2) return false;
+  const [lng, lat] = pos;
+  return (
+    typeof lng === 'number' &&
+    Number.isFinite(lng) &&
+    lng >= -180 &&
+    lng <= 180 &&
+    typeof lat === 'number' &&
+    Number.isFinite(lat) &&
+    lat >= -90 &&
+    lat <= 90
+  );
+}
+
+function isValidLinearRing(ring: unknown): boolean {
+  if (!Array.isArray(ring) || ring.length < 4) return false;
+  if (!ring.every(isValidPosition)) return false;
+  const first = ring[0] as [number, number];
+  const last = ring[ring.length - 1] as [number, number];
+  return first[0] === last[0] && first[1] === last[1];
+}
+
+function isValidPolygonRings(rings: unknown): boolean {
+  return Array.isArray(rings) && rings.length > 0 && rings.every(isValidLinearRing);
+}
+
+export function isValidGeoJsonGeometry(value: unknown): boolean {
+  if (!value || typeof value !== 'object') return false;
+  const obj = value as Record<string, unknown>;
+
+  if (obj.type === 'Polygon') {
+    return isValidPolygonRings(obj.coordinates);
+  }
+  if (obj.type === 'MultiPolygon') {
+    return (
+      Array.isArray(obj.coordinates) &&
+      obj.coordinates.length > 0 &&
+      obj.coordinates.every(isValidPolygonRings)
+    );
+  }
+  if (obj.type === 'Feature') {
+    return isValidGeoJsonGeometry(obj.geometry);
+  }
+  if (obj.type === 'FeatureCollection') {
+    return (
+      Array.isArray(obj.features) &&
+      obj.features.length > 0 &&
+      obj.features.every(isValidGeoJsonGeometry)
+    );
+  }
+  return false;
+}
+
 async function assertAdmin(adminId: string): Promise<void> {
   const admin = await db.users.get(adminId);
   if (!admin || admin.role !== 'admin') {
@@ -136,6 +190,36 @@ export async function upsertRiskZoneAdmin(
   }
 
   const existing = input.id ? await db.risk_zones.get(input.id) : undefined;
+  const resolvedLat = input.lat !== undefined ? input.lat : (existing?.lat ?? null);
+  const resolvedLng = input.lng !== undefined ? input.lng : (existing?.lng ?? null);
+  const resolvedPolygon =
+    input.geojson_polygon !== undefined
+      ? input.geojson_polygon
+      : (existing?.geojson_polygon ?? null);
+
+  if (resolvedPolygon !== null && !isValidGeoJsonGeometry(resolvedPolygon)) {
+    throw new Error(
+      'El GeoJSON debe ser un Polygon, MultiPolygon o Feature válido con anillos cerrados [lng, lat].'
+    );
+  }
+
+  const hasValidCoords =
+    typeof resolvedLat === 'number' &&
+    Number.isFinite(resolvedLat) &&
+    resolvedLat >= -90 &&
+    resolvedLat <= 90 &&
+    typeof resolvedLng === 'number' &&
+    Number.isFinite(resolvedLng) &&
+    resolvedLng >= -180 &&
+    resolvedLng <= 180;
+  const hasValidPolygon = isValidGeoJsonGeometry(resolvedPolygon);
+
+  if (!hasValidPolygon && !hasValidCoords) {
+    throw new Error(
+      'La zona debe incluir un polígono GeoJSON oficial/validado o coordenadas válidas (latitud y longitud) para mostrarse en el mapa.'
+    );
+  }
+
   const zone: RiskZone = {
     id: existing?.id ?? input.id ?? crypto.randomUUID(),
     province,
@@ -143,12 +227,9 @@ export async function upsertRiskZoneAdmin(
     zone_name: zoneName,
     hazard_type: hazardType,
     risk_level: input.risk_level,
-    lat: input.lat !== undefined ? input.lat : (existing?.lat ?? null),
-    lng: input.lng !== undefined ? input.lng : (existing?.lng ?? null),
-    geojson_polygon:
-      input.geojson_polygon !== undefined
-        ? input.geojson_polygon
-        : (existing?.geojson_polygon ?? null),
+    lat: resolvedLat,
+    lng: resolvedLng,
+    geojson_polygon: resolvedPolygon,
     updated_at: new Date().toISOString(),
   };
 

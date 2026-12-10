@@ -317,4 +317,150 @@ describe('EcoHack Offline-First Backend & Reglas de Negocio', () => {
     expect(queue.some((q) => q.table === 'risk_zones' && q.operation === 'delete')).toBe(true);
     expect(await db.audit_logs.count()).toBe(3);
   });
+
+  it('incluye en Admin únicamente a quienes solicitaron certificarse y excluye a ciudadanos sin solicitud', async () => {
+    await db.users.bulkPut([
+      {
+        id: 'admin-1',
+        email: 'admin@ecohack.ec',
+        full_name: 'Admin Principal',
+        phone: null,
+        birth_date: '1988-01-01',
+        is_adult: true,
+        role: 'admin',
+        brigadier_certified: false,
+        created_at: new Date().toISOString(),
+      },
+      {
+        id: 'citizen-applicant-1',
+        email: 'postulante@ecohack.ec',
+        full_name: 'Luis Morales',
+        phone: '0955555555',
+        birth_date: '1993-06-15',
+        is_adult: true,
+        role: 'citizen',
+        brigadier_certified: false,
+        created_at: new Date().toISOString(),
+      },
+      {
+        id: 'citizen-regular-1',
+        email: 'vecino@ecohack.ec',
+        full_name: 'Pedro Gómez',
+        phone: null,
+        birth_date: '1991-02-10',
+        is_adult: true,
+        role: 'citizen',
+        brigadier_certified: false,
+        created_at: new Date().toISOString(),
+      },
+    ]);
+
+    await db.brigadier_courses.put({
+      id: 'course-1',
+      user_id: 'citizen-applicant-1',
+      score: 90,
+      passed: true,
+      completed_at: new Date().toISOString(),
+    });
+
+    const [courses, capabilities, users] = await Promise.all([
+      db.brigadier_courses.toArray(),
+      db.brigadier_capabilities.toArray(),
+      db.users.toArray(),
+    ]);
+    const applicantIds = new Set([
+      ...courses.map((c) => c.user_id),
+      ...capabilities.map((c) => c.user_id),
+    ]);
+    const visibleInAdmin = users.filter(
+      (u) =>
+        u.role !== 'admin' &&
+        u.is_adult &&
+        (u.role === 'brigadier' || u.brigadier_certified || applicantIds.has(u.id))
+    );
+
+    expect(visibleInAdmin.map((u) => u.id)).toEqual(['citizen-applicant-1']);
+
+    await verifyOrSuspendBrigadierAdmin(
+      'admin-1',
+      'citizen-applicant-1',
+      'verify',
+      'Postulación revisada y aprobada'
+    );
+
+    const verified = await db.users.get('citizen-applicant-1');
+    expect(verified?.role).toBe('brigadier');
+    expect(verified?.brigadier_certified).toBe(true);
+  });
+
+  it('valida estructura estricto de GeoJSON (anillos cerrados) y acepta marcador por coordenadas', async () => {
+    await db.users.put({
+      id: 'admin-1',
+      email: 'admin@ecohack.ec',
+      full_name: 'Admin Principal',
+      phone: null,
+      birth_date: '1988-01-01',
+      is_adult: true,
+      role: 'admin',
+      brigadier_certified: false,
+      created_at: new Date().toISOString(),
+    });
+
+    // Rechaza zona sin geometría ni coordenadas
+    await expect(
+      upsertRiskZoneAdmin('admin-1', {
+        province: 'Santo Domingo de los Tsáchilas',
+        canton: 'Santo Domingo',
+        zone_name: 'Zona Vacía',
+        hazard_type: 'flood',
+        risk_level: 2,
+      })
+    ).rejects.toThrow(/polígono GeoJSON oficial\/validado o coordenadas/i);
+
+    // Rechaza GeoJSON con anillo no cerrado (solo 3 puntos distintos)
+    await expect(
+      upsertRiskZoneAdmin('admin-1', {
+        province: 'Santo Domingo de los Tsáchilas',
+        canton: 'Santo Domingo',
+        zone_name: 'Zona GeoJSON Inválido',
+        hazard_type: 'flood',
+        risk_level: 3,
+        geojson_polygon: {
+          type: 'Polygon',
+          coordinates: [
+            [
+              [-79.18, -0.25],
+              [-79.17, -0.25],
+              [-79.17, -0.26],
+            ],
+          ],
+        },
+      })
+    ).rejects.toThrow(/anillos cerrados/i);
+
+    // Acepta GeoJSON Polygon cerrado válido
+    const polygon = {
+      type: 'Polygon',
+      coordinates: [
+        [
+          [-79.18, -0.25],
+          [-79.17, -0.25],
+          [-79.17, -0.26],
+          [-79.18, -0.26],
+          [-79.18, -0.25],
+        ],
+      ],
+    };
+
+    const withPolygon = await upsertRiskZoneAdmin('admin-1', {
+      province: 'Santo Domingo de los Tsáchilas',
+      canton: 'Santo Domingo',
+      zone_name: 'Zona Polígono Oficial',
+      hazard_type: 'flood',
+      risk_level: 3,
+      geojson_polygon: polygon,
+    });
+
+    expect(withPolygon.geojson_polygon).toEqual(polygon);
+  });
 });
