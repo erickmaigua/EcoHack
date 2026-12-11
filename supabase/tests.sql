@@ -44,6 +44,9 @@ begin
 
       ('Adulto si registra albergue', 'base', 'U',
        $q$insert into public.shelters (user_id,title,address_reference,lat,lng,total_capacity,is_owner_or_authorized) values ('{U}','Prueba','Prueba',0,0,5,true)$q$, 'permitido', null),
+      ('Dueno registra un segundo albergue', 'albergue', 'U',
+       $q$insert into public.shelters (user_id,title,address_reference,lat,lng,total_capacity,is_owner_or_authorized) values ('{U}','Prueba 2','Prueba 2',0,0,5,true)$q$, 'permitido',
+       $q$select count(*) = 2 from public.shelters where user_id = '{U}'$q$),
       ('Usuario no puede hacerse admin', 'base', 'U',
        $q$update public.users set role = 'admin' where id = '{U}'$q$, 'sin cambio',
        $q$select role <> 'admin' from public.users where id = '{U}'$q$),
