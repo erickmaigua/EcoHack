@@ -17,7 +17,7 @@ import {
   alertLabel,
   alertStyle,
   shelterLabel,
-  shelterStyle,
+  shelterSvg,
   zoneColor,
   zoneLabel,
   zonePointStyle,
@@ -234,7 +234,17 @@ export function OfflineMap({
     });
 
     shelters.forEach((shelter) => {
-      const marker = L.circleMarker([shelter.lat, shelter.lng], shelterStyle(shelter));
+      const marker = L.marker([shelter.lat, shelter.lng], {
+        icon: L.divIcon({
+          className: 'marcador-albergue',
+          html: shelterSvg(shelter.status, 52, 58, shelter.shelter_type),
+          iconSize: [52, 58],
+          iconAnchor: [26, 51],
+          tooltipAnchor: [0, -44],
+        }),
+        title: shelter.title,
+        riseOnHover: true,
+      });
 
       marker.bindTooltip(shelterLabel(shelter));
       marker.on('click', () =>

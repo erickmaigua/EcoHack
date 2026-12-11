@@ -8,6 +8,7 @@ import type {
   CheckInInput,
   UserProfile,
 } from '../types/domain';
+import { capacityError, isShelterType } from '../types/shelterTypes';
 
 export const MIN_SHELTER_CAPACITY = 1;
 export const MAX_SHELTER_CAPACITY = 250;
@@ -56,9 +57,8 @@ export function evaluateShelterAutoVerification(
   const hasPhone = Boolean(user.phone && user.phone.replace(/\D/g, '').length >= 7);
   const hasDetailedReference = input.address_reference.trim().length >= 8;
   const hasRealisticCapacity =
-    Number.isInteger(input.total_capacity) &&
-    input.total_capacity >= MIN_SHELTER_CAPACITY &&
-    input.total_capacity <= MAX_SHELTER_CAPACITY;
+    isShelterType(input.shelter_type) &&
+    capacityError(input.total_capacity, input.shelter_type) === null;
   const hasEssentialService =
     input.services.length >= 1 || user.brigadier_certified || user.role === 'admin';
 
@@ -84,14 +84,12 @@ export async function createShelterOfflineFirst(
   if (!input.is_owner_or_authorized) {
     throw new Error('Debes aceptar la declaración jurada de propiedad o autorización.');
   }
-  if (
-    !Number.isInteger(input.total_capacity) ||
-    input.total_capacity < MIN_SHELTER_CAPACITY ||
-    input.total_capacity > MAX_SHELTER_CAPACITY
-  ) {
-    throw new Error(
-      `La capacidad debe estar entre ${MIN_SHELTER_CAPACITY} y ${MAX_SHELTER_CAPACITY} personas para garantizar una gestión segura.`
-    );
+  if (!isShelterType(input.shelter_type)) {
+    throw new Error('Debes elegir el tipo de inmueble.');
+  }
+  const invalidCapacity = capacityError(input.total_capacity, input.shelter_type);
+  if (invalidCapacity) {
+    throw new Error(invalidCapacity);
   }
   if (!isWithinEcuadorBounds(input.lat, input.lng)) {
     throw new Error('Las coordenadas del inmueble deben ubicarse dentro de Ecuador.');
@@ -122,6 +120,7 @@ export async function createShelterOfflineFirst(
     address_reference: input.address_reference.trim(),
     lat: input.lat,
     lng: input.lng,
+    shelter_type: input.shelter_type,
     total_capacity: input.total_capacity,
     occupied_spots: 0,
     is_owner_or_authorized: true,
@@ -248,4 +247,4 @@ export async function checkOutFromShelterOfflineFirst(stayId: string): Promise<v
       Math.max(0, shelter.occupied_spots - stay.people_count)
     );
   }
-}
+}

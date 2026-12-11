@@ -139,7 +139,8 @@ export default function MapPage() {
         <a className="underline" href="https://creativecommons.org/licenses/by-nc-sa/4.0/deed.es" target="_blank" rel="noreferrer">CC BY-NC-SA 4.0</a>.
       </p>
 
-      <div className="flex justify-center px-3 pt-2 lg:justify-start lg:px-6">
+      {/* Selector Mapa / Satélite / 3D oculto por ahora (falta la clave de MapTiler). Quitar `hidden` para volver a mostrarlo. */}
+      <div hidden className="flex justify-center px-3 pt-2 lg:justify-start lg:px-6">
         <div className="grid w-full max-w-sm grid-cols-3 gap-1 rounded-full bg-superficie-2 p-1 ring-1 ring-linea" role="radiogroup" aria-label="Tipo de mapa">
           {MODES.map(({ key, label }) => {
             const on = (pendingMode ?? mode) === key
