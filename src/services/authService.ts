@@ -41,6 +41,11 @@ export async function signInWithGoogleOAuth(): Promise<void> {
   if (error) throw error;
 }
 
+export async function signInWithGoogleIdToken(token: string, nonce: string): Promise<void> {
+  const { error } = await supabase.auth.signInWithIdToken({ provider: 'google', token, nonce });
+  if (error) throw error;
+}
+
 function buildDraftProfile(authUser: {
   id: string;
   email?: string;

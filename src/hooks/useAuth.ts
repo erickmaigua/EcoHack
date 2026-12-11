@@ -5,6 +5,7 @@ import { supabase } from '../services/supabaseClient';
 import {
   getActiveUserProfile,
   signInWithGoogleOAuth,
+  signInWithGoogleIdToken,
   saveOnboardingProfile,
   signOutUser,
 } from '../services/authService';
@@ -68,6 +69,10 @@ export function useAuth() {
     await signInWithGoogleOAuth();
   }, []);
 
+  const signInWithGoogleToken = useCallback(async (token: string, nonce: string) => {
+    await signInWithGoogleIdToken(token, nonce);
+  }, []);
+
   const completeOnboarding = useCallback(
     async (data: { birth_date: string; phone: string }) => {
       const profile = await saveOnboardingProfile(data);
@@ -86,6 +91,7 @@ export function useAuth() {
     capabilities,
     loading,
     signInWithGoogle,
+    signInWithGoogleToken,
     completeOnboarding,
     signOut,
   };
