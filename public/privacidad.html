@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Política de privacidad · Idirion</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <style>
+    body { margin: 0; background: #fff; color: #10231f; font: 17px/1.6 system-ui, sans-serif; }
+    main { max-width: 44rem; margin: 0 auto; padding: 24px 20px 64px; }
+    h1 { font-size: 1.9rem; line-height: 1.2; }
+    h2 { margin-top: 2rem; font-size: 1.2rem; color: #0f6b4f; }
+    a { color: #0f6b4f; overflow-wrap: anywhere; }
+    li { margin-bottom: .4rem; }
+  </style>
+</head>
+<body>
+<main>
+  <p><a href="/">← Volver a Idirion</a></p>
+  <h1>Política de privacidad de Idirion</h1>
+  <p>Última actualización: 10 de diciembre de 2026.</p>
+  <p>Idirion es una aplicación para encontrar y ofrecer albergues, enviar alertas de emergencia y coordinar brigadistas. Aquí se explica qué datos guarda, para qué, quién puede verlos y cómo pedir que se borren.</p>
+
+  <h2>1. Qué datos se guardan</h2>
+  <ul>
+    <li><strong>Al entrar con Google:</strong> el servicio de autenticación de Supabase recibe y guarda los datos básicos de tu perfil de Google, como nombre, correo y foto. Idirion no recibe tu contraseña de Google.</li>
+    <li><strong>Tu perfil:</strong> correo, nombre, teléfono, fecha de nacimiento, si eres mayor de edad, tu rol (ciudadano, brigadista o administrador), si estás certificado como brigadista y la fecha de creación.</li>
+    <li><strong>Albergues que registres:</strong> nombre, referencia para llegar, ubicación exacta (latitud y longitud), capacidad, cupos ocupados, servicios, tu declaración de propiedad o autorización, estado, verificación y fecha de actualización.</li>
+    <li><strong>Ingresos a un albergue:</strong> el albergue, cuántas personas entran, las necesidades especiales que escribas (pueden incluir información de salud), y las fechas de ingreso y salida.</li>
+    <li><strong>Alertas:</strong> categoría, gravedad, mensaje, ubicación, estado, si es oficial y fecha.</li>
+    <li><strong>Brigada:</strong> puntaje de la capacitación, si la aprobaste y cuándo; habilidades y equipo que declares, con su detalle; misiones que aceptes, su avance, fechas y novedades de campo.</li>
+    <li><strong>Administración:</strong> un registro de acciones de los administradores (quién, qué acción, sobre qué registro, motivo y fecha), y las zonas de riesgo.</li>
+  </ul>
+  <p>Estos registros quedan vinculados a un identificador de tu cuenta.</p>
+
+  <h2>2. Para qué se usan</h2>
+  <ul>
+    <li>Identificar tu cuenta y aplicar los permisos que te corresponden.</li>
+    <li>Tener un teléfono de contacto para emergencias.</li>
+    <li>Comprobar que tienes 18 años o más para registrar albergues y ser brigadista.</li>
+    <li>Mostrar albergues, alertas y zonas de riesgo en el mapa y controlar los cupos.</li>
+    <li>Coordinar misiones de brigadistas.</li>
+    <li>Verificar o cerrar albergues, y suspender o reactivar brigadistas.</li>
+  </ul>
+
+  <h2>3. Quién puede ver cada dato</h2>
+  <ul>
+    <li><strong>Tu perfil (incluidos correo, teléfono y fecha de nacimiento):</strong> tú y los administradores.</li>
+    <li><strong>Albergues y sus servicios, incluida la dirección y la ubicación exacta:</strong> cualquier persona que haya iniciado sesión.</li>
+    <li><strong>Alertas, incluidos el mensaje y la ubicación:</strong> cualquier persona que haya iniciado sesión.</li>
+    <li><strong>Ingresos a albergues:</strong> tú, quien registró ese albergue y los administradores.</li>
+    <li><strong>Misiones y novedades de campo:</strong> los brigadistas certificados y los administradores. La certificación se obtiene al aprobar la capacitación y declarar habilidades o equipo, siendo mayor de edad.</li>
+    <li><strong>Resultado de la capacitación, habilidades y equipo:</strong> tú y los administradores.</li>
+    <li><strong>Registro de acciones de administración:</strong> los administradores.</li>
+    <li><strong>Zonas de riesgo:</strong> son públicas.</li>
+  </ul>
+  <p>Además, quienes administran el proyecto en Supabase pueden acceder a la base de datos. No escribas en alertas, nombres de albergues o referencias datos que no quieras mostrar a otras personas.</p>
+
+  <h2>4. Dónde se almacenan</h2>
+  <h3>En Supabase</h3>
+  <p>Supabase es el servicio externo que gestiona el inicio de sesión y la base de datos con los datos de la sección 1.</p>
+  <h3>En tu dispositivo</h3>
+  <p>Para funcionar sin señal, el navegador guarda:</p>
+  <ul>
+    <li>Una copia local de datos de la aplicación (tu perfil, albergues, alertas, misiones y otros registros que uses o descargues) y los cambios pendientes de enviar. En el dispositivo de un administrador esto incluye perfiles de otras personas y el registro de acciones.</li>
+    <li>Tu sesión iniciada.</li>
+    <li>Tu última ubicación conocida y tu preferencia del modo apagón.</li>
+    <li>Los archivos de la aplicación, para abrirla sin conexión.</li>
+  </ul>
+  <p><strong>Cerrar sesión no borra la copia local.</strong> Si el dispositivo es compartido, borra los datos del sitio desde la configuración del navegador. Al hacerlo se pierden los cambios que aún no se hayan enviado.</p>
+
+  <h2>5. Ubicación</h2>
+  <p>La aplicación pide permiso para leer tu ubicación y la usa para centrar el mapa y calcular distancias; la última se guarda en tu dispositivo. Se envía a la base de datos cuando forma parte de una alerta o del registro de un albergue. Puedes negar o retirar el permiso en tu navegador y marcar el punto en el mapa.</p>
+
+  <h2>6. Otros servicios que intervienen</h2>
+  <ul>
+    <li><strong>Google:</strong> para iniciar sesión. La pantalla de ingreso puede cargar el botón de Google desde sus servidores.</li>
+    <li><strong>OpenStreetMap:</strong> al ver el mapa, tu navegador descarga las imágenes desde sus servidores, que reciben datos de conexión como tu dirección IP y la zona del mapa consultada.</li>
+  </ul>
+  <p>Cada servicio trata esos datos según sus propias políticas.</p>
+
+  <h2>7. Cómo pedir el borrado</h2>
+  <p>La aplicación no tiene un botón para eliminar la cuenta. Escribe a <a href="mailto:plataformainstitucional9@gmail.com">plataformainstitucional9@gmail.com</a>, de preferencia desde el correo con el que entras, e indica que quieres borrar tu cuenta o datos concretos. Algunos registros (ingresos, alertas, misiones y acciones de administración) están enlazados a otros y deben revisarse manualmente.</p>
+  <p>La copia que esté en tu dispositivo la borras tú, eliminando los datos del sitio en el navegador.</p>
+
+  <h2>8. Contacto</h2>
+  <p>Para cualquier consulta sobre tus datos: <a href="mailto:plataformainstitucional9@gmail.com">plataformainstitucional9@gmail.com</a>.</p>
+</main>
+</body>
+</html>

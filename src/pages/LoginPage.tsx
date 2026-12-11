@@ -146,6 +146,9 @@ export default function LoginPage() {
                   <ShieldAlert size={16} className="shrink-0 text-senal-texto" aria-hidden />
                   Si hay peligro para la vida, llama al 911.
                 </p>
+                <p className="mt-3 text-center text-xs">
+                  <a className="text-tinta-suave underline" href="/privacidad.html">Política de privacidad</a>
+                </p>
               </>
             ) : (
               <div className="flex flex-col gap-4">
