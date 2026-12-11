@@ -40,6 +40,8 @@ export default defineConfig({
         // La política es una página aparte: no debe resolverse con index.html.
         navigateFallbackDenylist: [/^\/privacidad\.html/],
         globPatterns: ['**/*.{js,css,html,ico,png,svg,json,geojson}'],
+        // La vista 3D necesita internet: no se descarga al instalar la PWA.
+        globIgnores: ['**/Map3D-*', '**/maplibre-gl*'],
       },
     }),
   ],
