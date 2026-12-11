@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../offline/dexieDb';
 import {
@@ -34,8 +34,12 @@ export function useShelters() {
     [] as ShelterWithServices[]
   );
 
-  const myShelter =
-    currentUserId ? shelters.find((s) => s.user_id === currentUserId) ?? null : null;
+  const myShelters = useMemo(
+    () => (currentUserId ? shelters.filter((s) => s.user_id === currentUserId) : []),
+    [shelters, currentUserId]
+  );
+
+  const myShelter = myShelters[0] ?? null;
 
   const myActiveStay = useLiveQuery(
     async (): Promise<ShelterStay | null> => {
@@ -77,6 +81,7 @@ export function useShelters() {
 
   return {
     shelters,
+    myShelters,
     myShelter,
     myActiveStay,
     registerShelter,

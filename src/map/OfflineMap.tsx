@@ -14,25 +14,33 @@ export interface MapPin {
 export type SelectedMapPin = MapPin;
 
 interface OfflineMapProps {
-  shelters: ShelterWithServices[];
-  alerts: Alert[];
-  riskZones: RiskZone[];
+  shelters?: ShelterWithServices[];
+  alerts?: Alert[];
+  riskZones?: RiskZone[];
   userLocation: Coordinates | null;
   onSelectPin?: (pin: MapPin) => void;
+  pickedLocation?: Coordinates | null;
+  onPickLocation?: (coords: Coordinates) => void;
+  className?: string;
 }
 
 const DEFAULT_CENTER: [number, number] = [-0.2532, -79.1754];
 
 export function OfflineMap({
-  shelters,
-  alerts,
-  riskZones,
+  shelters = [],
+  alerts = [],
+  riskZones = [],
   userLocation,
   onSelectPin,
+  pickedLocation,
+  onPickLocation,
+  className = 'w-full h-full min-h-[400px] bg-slate-900 z-0',
 }: OfflineMapProps) {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
   const dynamicLayerRef = useRef<L.LayerGroup | null>(null);
+  const onPickRef = useRef(onPickLocation);
+  onPickRef.current = onPickLocation;
 
   useEffect(() => {
     if (!mapContainerRef.current || mapInstanceRef.current) return;
@@ -41,9 +49,15 @@ export function OfflineMap({
       void caches.delete('osm-map-tiles');
     }
 
+    const initialCenter: [number, number] = pickedLocation
+      ? [pickedLocation.lat, pickedLocation.lng]
+      : userLocation
+        ? [userLocation.lat, userLocation.lng]
+        : DEFAULT_CENTER;
+
     const map = L.map(mapContainerRef.current, {
-      center: userLocation ? [userLocation.lat, userLocation.lng] : DEFAULT_CENTER,
-      zoom: 13,
+      center: initialCenter,
+      zoom: 14,
       zoomControl: false,
     });
 
@@ -52,6 +66,13 @@ export function OfflineMap({
       maxZoom: 19,
       crossOrigin: true,
     }).addTo(map);
+
+    map.on('click', (e: L.LeafletMouseEvent) => {
+      onPickRef.current?.({
+        lat: Number(e.latlng.lat.toFixed(6)),
+        lng: Number(e.latlng.lng.toFixed(6)),
+      });
+    });
 
     dynamicLayerRef.current = L.layerGroup().addTo(map);
     mapInstanceRef.current = map;
@@ -162,9 +183,21 @@ export function OfflineMap({
         .bindTooltip('Tu ubicación')
         .addTo(layerGroup);
     }
-  }, [shelters, alerts, riskZones, userLocation, onSelectPin]);
 
-  return <div ref={mapContainerRef} className="w-full h-full min-h-[400px] bg-slate-900 z-0" />;
+    if (pickedLocation) {
+      L.circleMarker([pickedLocation.lat, pickedLocation.lng], {
+        radius: 11,
+        color: '#ffffff',
+        weight: 3,
+        fillColor: '#dc2626',
+        fillOpacity: 1,
+      })
+        .bindTooltip('Punto marcado para el reporte')
+        .addTo(layerGroup);
+    }
+  }, [shelters, alerts, riskZones, userLocation, pickedLocation, onSelectPin]);
+
+  return <div ref={mapContainerRef} className={className} />;
 }
 
 export default OfflineMap;

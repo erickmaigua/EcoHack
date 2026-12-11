@@ -1,10 +1,12 @@
 import { Check, LocateFixed, MapPin } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useShelters } from '../hooks/useShelters'
+import OfflineMap from '../map/OfflineMap'
 import type { ServiceCode } from '../types/domain'
 import { FALLBACK_LOCATION, SERVICES } from './labels'
 import Modal from './Modal'
 import { Button, Field, inputCls } from './ui'
+import { useLocation } from './useLocation'
 
 interface Props {
   open: boolean
@@ -12,21 +14,36 @@ interface Props {
   onDone?: (msg: string) => void
 }
 
-type Gps = { lat: number; lng: number; accuracy: number | null }
+type Gps = { lat: number; lng: number; accuracy: number | null; mode: 'gps' | 'map' }
 type Errors = Partial<Record<'title' | 'address' | 'capacity' | 'gps' | 'legal' | 'form', string>>
 
-/** Registro del domicilio como albergue (RF-03): +18, GPS en sitio y declaración legal. */
+/** Registro del domicilio o inmueble como albergue (RF-03): +18, ubicación exacta (GPS o mapa) y declaración legal. */
 export default function ShelterFormModal({ open, onClose, onDone }: Props) {
   const { registerShelter } = useShelters()
+  const { coords } = useLocation(false)
   const [title, setTitle] = useState('')
   const [address, setAddress] = useState('')
   const [capacity, setCapacity] = useState('')
   const [services, setServices] = useState<ServiceCode[]>([])
+  const [locMode, setLocMode] = useState<'gps' | 'map'>('gps')
   const [gps, setGps] = useState<Gps | null>(null)
   const [locating, setLocating] = useState(false)
   const [legal, setLegal] = useState(false)
   const [errors, setErrors] = useState<Errors>({})
   const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    if (!open) return
+    setTitle('')
+    setAddress('')
+    setCapacity('')
+    setServices([])
+    setLocMode('gps')
+    setGps(null)
+    setLocating(false)
+    setLegal(false)
+    setErrors({})
+  }, [open])
 
   const toggle = (c: ServiceCode) => setServices((v) => (v.includes(c) ? v.filter((x) => x !== c) : [...v, c]))
 
@@ -35,19 +52,32 @@ export default function ShelterFormModal({ open, onClose, onDone }: Props) {
     setErrors((e) => ({ ...e, gps: undefined }))
     if (!('geolocation' in navigator)) {
       setLocating(false)
-      return setErrors((e) => ({ ...e, gps: 'Este teléfono no tiene GPS disponible.' }))
+      return setErrors((e) => ({ ...e, gps: 'Este teléfono no tiene GPS disponible. Puedes marcar el punto en el mapa.' }))
     }
     navigator.geolocation.getCurrentPosition(
       (p) => {
-        setGps({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: Math.round(p.coords.accuracy) })
+        setGps({
+          lat: p.coords.latitude,
+          lng: p.coords.longitude,
+          accuracy: Math.round(p.coords.accuracy),
+          mode: 'gps',
+        })
         setLocating(false)
       },
       () => {
         setLocating(false)
-        setErrors((e) => ({ ...e, gps: 'No pudimos leer tu ubicación. Activa el GPS, sal a un lugar abierto y vuelve a intentar.' }))
+        setErrors((e) => ({ ...e, gps: 'No pudimos leer tu GPS. Puedes salir a un lugar abierto o marcar el inmueble en el mapa.' }))
       },
       { enableHighAccuracy: true, timeout: 15000 },
     )
+  }
+
+  const switchToMap = () => {
+    setLocMode('map')
+    setErrors((e) => ({ ...e, gps: undefined }))
+    if (!gps) {
+      setGps({ lat: coords.lat, lng: coords.lng, accuracy: null, mode: 'map' })
+    }
   }
 
   const submit = async () => {
@@ -56,7 +86,7 @@ export default function ShelterFormModal({ open, onClose, onDone }: Props) {
     if (title.trim().length < 3) e.title = 'Escribe un nombre para reconocer tu albergue.'
     if (address.trim().length < 5) e.address = 'Escribe una referencia para llegar.'
     if (!Number.isInteger(cap) || cap < 1) e.capacity = 'Indica cuántas personas caben, al menos una.'
-    if (!gps) e.gps = 'Captura la ubicación estando dentro de la casa.'
+    if (!gps) e.gps = 'Captura el GPS o marca la ubicación exacta del inmueble en el mapa.'
     if (!legal) e.legal = 'Debes confirmar que eres dueño o tienes autorización.'
     setErrors(e)
     if (Object.keys(e).length) return
@@ -71,17 +101,17 @@ export default function ShelterFormModal({ open, onClose, onDone }: Props) {
         is_owner_or_authorized: true,
         services: services.map((service_code) => ({ service_code })),
       })
-      onDone?.('Tu casa ya aparece como albergue')
+      onDone?.('Albergue registrado correctamente')
       onClose()
-    } catch {
-      setErrors({ form: 'No se pudo guardar. Revisa los datos y vuelve a intentar.' })
+    } catch (err) {
+      setErrors({ form: err instanceof Error ? err.message : 'No se pudo guardar. Revisa los datos y vuelve a intentar.' })
     } finally {
       setBusy(false)
     }
   }
 
   return (
-    <Modal open={open} onClose={onClose} title="Registrar mi casa como albergue" footer={<Button className="w-full" onClick={submit} busy={busy}>Registrar albergue</Button>}>
+    <Modal open={open} onClose={onClose} title="Registrar inmueble como albergue" footer={<Button className="w-full" onClick={submit} busy={busy}>Registrar albergue</Button>}>
       <div className="flex flex-col gap-5">
         <Field id="sh-title" label="Nombre del albergue" hint="Ejemplo: Casa Familia Mendoza, barrio Zaracay" error={errors.title}>
           <input id="sh-title" className={inputCls} value={title} onChange={(e) => setTitle(e.target.value)} aria-invalid={!!errors.title} autoComplete="off" />
@@ -112,17 +142,67 @@ export default function ShelterFormModal({ open, onClose, onDone }: Props) {
         </fieldset>
 
         <div className="rounded-card bg-superficie p-4">
-          <p className="font-bold">Ubicación exacta</p>
-          <p className="mb-3 text-sm text-tinta-suave">Captúrala estando en la casa: así verificamos que el albergue existe.</p>
-          {gps ? (
-            <p className="mb-3 flex items-center gap-2 text-[15px]"><MapPin size={18} className="text-principal" aria-hidden />{gps.lat.toFixed(5)}, {gps.lng.toFixed(5)}{gps.accuracy !== null && <span className="text-tinta-suave">(±{gps.accuracy} m)</span>}</p>
-          ) : null}
-          <div className="flex flex-wrap gap-2">
-            <Button variant="secondary" icon={LocateFixed} onClick={capture} busy={locating}>{gps ? 'Volver a capturar' : 'Capturar GPS actual'}</Button>
-            {import.meta.env.DEV && !gps && (
-              <Button variant="ghost" onClick={() => setGps({ ...FALLBACK_LOCATION, accuracy: null })}>Usar ubicación de prueba</Button>
-            )}
+          <p className="font-bold">Ubicación exacta del inmueble</p>
+          <p className="mb-3 text-sm text-tinta-suave">Captúrala estando en el lugar o marca el punto exacto en el mapa (útil si registras otro inmueble).</p>
+
+          <div className="mb-3 grid grid-cols-2 gap-1 rounded-control bg-superficie-2 p-1" role="radiogroup" aria-label="Método de ubicación del albergue">
+            <button
+              type="button"
+              role="radio"
+              aria-checked={locMode === 'gps'}
+              onClick={() => setLocMode('gps')}
+              className={`flex min-h-10 items-center justify-center gap-1.5 rounded-[9px] px-2 text-[14px] ${locMode === 'gps' ? 'bg-superficie font-bold text-tinta ring-1 ring-linea' : 'text-tinta-suave'}`}
+            >
+              <LocateFixed size={15} aria-hidden />
+              <span>GPS en sitio</span>
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={locMode === 'map'}
+              onClick={switchToMap}
+              className={`flex min-h-10 items-center justify-center gap-1.5 rounded-[9px] px-2 text-[14px] ${locMode === 'map' ? 'bg-superficie font-bold text-tinta ring-1 ring-linea' : 'text-tinta-suave'}`}
+            >
+              <MapPin size={15} aria-hidden />
+              <span>Marcar en mapa</span>
+            </button>
           </div>
+
+          {locMode === 'gps' ? (
+            <div className="flex flex-wrap gap-2">
+              <Button variant="secondary" icon={LocateFixed} onClick={capture} busy={locating}>
+                {gps?.mode === 'gps' ? 'Volver a capturar GPS' : 'Capturar GPS actual'}
+              </Button>
+              {import.meta.env.DEV && !gps && (
+                <Button variant="ghost" onClick={() => setGps({ ...FALLBACK_LOCATION, accuracy: null, mode: 'gps' })}>Usar ubicación de prueba</Button>
+              )}
+            </div>
+          ) : (
+            <div className="flex flex-col gap-2">
+              <p className="text-[13px] text-tinta-suave">Toca sobre la casa o local en el mapa para fijar las coordenadas exactas.</p>
+              <div className="overflow-hidden rounded-control border border-linea">
+                <OfflineMap
+                  userLocation={coords}
+                  pickedLocation={gps ? { lat: gps.lat, lng: gps.lng } : coords}
+                  onPickLocation={(pt) => {
+                    setGps({ lat: pt.lat, lng: pt.lng, accuracy: null, mode: 'map' })
+                    setErrors((prev) => ({ ...prev, gps: undefined }))
+                  }}
+                  className="h-52 w-full bg-slate-900 z-0"
+                />
+              </div>
+            </div>
+          )}
+
+          {gps && (
+            <p className="mt-3 flex items-center gap-2 text-[14px] text-tinta-suave">
+              <MapPin size={16} className="shrink-0 text-principal" aria-hidden />
+              <span>
+                {gps.lat.toFixed(5)}, {gps.lng.toFixed(5)}
+                {gps.accuracy !== null ? ` (±${gps.accuracy} m)` : ' (punto en mapa)'}
+              </span>
+            </p>
+          )}
           {errors.gps && <p className="mt-2 text-sm font-bold text-senal-texto">{errors.gps}</p>}
         </div>
 
