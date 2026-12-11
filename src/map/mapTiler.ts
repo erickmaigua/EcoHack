@@ -13,11 +13,11 @@ export const satelliteTileUrl = (z: number, x: number, y: number) =>
   withKey(`/maps/hybrid-v4/256/${z}/${x}/${y}.jpg`);
 
 export const REASONS = {
-  noKey: 'Falta la clave de MapTiler. Se muestra el mapa normal.',
-  offline: 'Sin internet. Se muestra el mapa normal.',
-  noWebgl: 'Este equipo no admite la vista 3D (WebGL). Se muestra el mapa normal.',
-  service: 'MapTiler no responde o rechazó la clave. Se muestra el mapa normal.',
-  load: 'No se pudo cargar la vista 3D. Se muestra el mapa normal.',
+  noKey: 'La vista satelital y 3D no está disponible por ahora; se muestra el mapa normal.',
+  offline: 'Sin conexión; se muestra el mapa normal.',
+  noWebgl: 'La vista 3D no está disponible en este dispositivo; se muestra el mapa normal.',
+  service: 'La vista de mapa no está disponible por ahora; se muestra el mapa normal.',
+  load: 'No se pudo cargar esta vista; se muestra el mapa normal.',
 };
 
 export function hasWebGL(): boolean {

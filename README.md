@@ -52,6 +52,7 @@ Requisitos: Node.js 24 (la versión usada por el flujo de integración) y npm.
    - `VITE_SUPABASE_URL`
    - `VITE_SUPABASE_ANON_KEY` (clave publicable del cliente)
    - `VITE_GOOGLE_CLIENT_ID` (Client ID web público; opcional para usar el flujo de redirección alternativo)
+   - `VITE_MAPTILER_KEY` (opcional; habilita las vistas satelital y 3D. Agrégala también en Vercel para Preview y Production y limita la clave a los dominios de la app.)
 4. Inicia el servidor local:
    ```bash
    npm run dev
@@ -84,3 +85,4 @@ npm run preview
 - No subas credenciales reales ni datos personales de pruebas.
 - No presentes datos de demostración como información oficial.
 - Mantén visible la atribución y los avisos de cobertura/licencia de los datos del MAG.
+
