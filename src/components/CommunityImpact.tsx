@@ -1,5 +1,5 @@
 import { Award, Check, CircleAlert, Download, Star } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { Button } from './ui'
 import { supabase } from '../services/supabaseClient'
@@ -33,6 +33,8 @@ type Props = { userId: string; isCertified: boolean; shelters: Shelter[] }
 
 export default function CommunityImpact({ userId, isCertified, shelters }: Props) {
   const [initialSnapshot] = useState(() => readCommunityImpactSnapshot(userId))
+  const lastCertificateCodeRef = useRef<string | null>(initialSnapshot?.lastCertificateCode ?? null)
+  const refreshRequestRef = useRef(0)
   const [dataUserId, setDataUserId] = useState(userId)
   const [events, setEvents] = useState<PointEvent[]>(() => initialSnapshot?.events ?? [])
   const [points, setPoints] = useState(() => initialSnapshot?.totalPoints ?? 0)
@@ -61,8 +63,11 @@ export default function CommunityImpact({ userId, isCertified, shelters }: Props
     setIsStale(Boolean(cached))
     setLastSyncedAt(cached?.syncedAt ?? null)
     setLastCertificateCode(cached?.lastCertificateCode ?? null)
+    lastCertificateCodeRef.current = cached?.lastCertificateCode ?? null
     setStays([])
   }, [userId])
+
+  useEffect(() => () => { refreshRequestRef.current += 1 }, [])
 
   const visibleForUser = dataUserId === userId
   const visibleEvents = visibleForUser ? events : []
@@ -72,6 +77,7 @@ export default function CommunityImpact({ userId, isCertified, shelters }: Props
   const visibleLoading = loading || !visibleForUser
 
   const refresh = useCallback(async () => {
+    const requestId = ++refreshRequestRef.current
     setError('')
     setLoading(true)
     try {
@@ -86,6 +92,7 @@ export default function CommunityImpact({ userId, isCertified, shelters }: Props
             .eq('status', 'checked_out').eq('incident_status', 'pending')
           : Promise.resolve({ data: [], error: null }),
       ])
+      if (requestId !== refreshRequestRef.current) return
       if (pointsResult.error) {
         setError(readCommunityImpactSnapshot(userId)
           ? 'No pudimos actualizar tus puntos. Se conserva la última información guardada en este dispositivo.'
@@ -97,7 +104,7 @@ export default function CommunityImpact({ userId, isCertified, shelters }: Props
       const nextStays = (staysResult.data ?? []) as StayReview[]
       const nextLevel: CommunityImpactLevel = deriveCommunityImpactLevel(nextEvents, isCertified)
       const syncedAt = new Date().toISOString()
-      const lastCode = readCommunityImpactSnapshot(userId)?.lastCertificateCode ?? lastCertificateCode
+      const lastCode = readCommunityImpactSnapshot(userId)?.lastCertificateCode ?? lastCertificateCodeRef.current
       const snapshot = createCommunityImpactSnapshot({
         userId,
         events: nextEvents,
@@ -114,17 +121,19 @@ export default function CommunityImpact({ userId, isCertified, shelters }: Props
       setIsStale(false)
       setLastSyncedAt(syncedAt)
       setLastCertificateCode(lastCode)
+      lastCertificateCodeRef.current = lastCode
       if (!staysResult.error) setStays(nextStays)
       setError(staysResult.error ? 'Tus puntos están al día, pero no pudimos revisar las estadías pendientes.' : '')
     } catch {
+      if (requestId !== refreshRequestRef.current) return
       setError(readCommunityImpactSnapshot(userId)
         ? 'No pudimos actualizar tus puntos. Se conserva la última información guardada en este dispositivo.'
         : 'No pudimos cargar tus puntos. Conéctate a internet e inténtalo de nuevo.')
       setIsStale(true)
     } finally {
-      setLoading(false)
+      if (requestId === refreshRequestRef.current) setLoading(false)
     }
-  }, [userId, shelterIds, isCertified, lastCertificateCode])
+  }, [userId, shelterIds, isCertified])
 
   useEffect(() => { void refresh() }, [refresh])
 
@@ -170,6 +179,7 @@ export default function CommunityImpact({ userId, isCertified, shelters }: Props
         return
       }
       setLastCertificateCode(certificateCode)
+      lastCertificateCodeRef.current = certificateCode
       const cached = readCommunityImpactSnapshot(userId)
       if (cached) {
         writeCommunityImpactSnapshot({ ...cached, lastCertificateCode: certificateCode })
