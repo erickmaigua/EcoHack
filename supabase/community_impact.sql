@@ -1,9 +1,13 @@
 -- Idirion: puntaje comunitario verificable.
--- Ejecutar una vez en Supabase después de schema.sql y policies.sql.
+-- Aplicar después de schema.sql y policies.sql. Se puede volver a ejecutar tras revisar cambios.
 begin;
 
 alter table public.shelter_stays
-  add column if not exists incident_status text not null default 'pending'
+  add column if not exists incident_status text not null default 'pending';
+alter table public.shelter_stays
+  drop constraint if exists shelter_stays_incident_status_check;
+alter table public.shelter_stays
+  add constraint shelter_stays_incident_status_check
   check (incident_status in ('pending', 'no_incident', 'incident_reported'));
 
 create table if not exists public.community_point_events (
@@ -32,6 +36,7 @@ declare
   v_severity int2;
   v_points int4;
   v_certified boolean;
+  v_alert_author uuid;
 begin
   -- Solo puntúa una transición real; no una misión creada ya como resuelta.
   if tg_op <> 'UPDATE'
@@ -41,11 +46,13 @@ begin
     return new;
   end if;
 
-  select a.severity, u.brigadier_certified into v_severity, v_certified
+  select a.severity, u.brigadier_certified, a.user_id
+    into v_severity, v_certified, v_alert_author
     from public.alerts a
     join public.users u on u.id = new.brigadier_id
     where a.id = new.alert_id;
-  if not coalesce(v_certified, false) then return new; end if;
+  -- Una alerta creada por el mismo brigadista no cuenta como misión verificada.
+  if not coalesce(v_certified, false) or v_alert_author = new.brigadier_id then return new; end if;
   v_points := case v_severity when 2 then 50 when 3 then 100 else 0 end;
   if v_points > 0 then
     insert into public.community_point_events(user_id, source_type, source_id, points, description)
@@ -100,6 +107,9 @@ begin
     for update of st;
   if not found then raise exception 'No tienes permiso para confirmar esta estadía'; end if;
   if v_stay.status <> 'checked_out' then raise exception 'La familia aún no registra su salida'; end if;
+  if v_stay.citizen_id = auth.uid() then
+    raise exception 'No puedes confirmar como anfitrión una estadía propia';
+  end if;
   if v_stay.incident_status <> 'pending' then raise exception 'El resultado de esta estadía ya fue confirmado'; end if;
 
   update public.shelter_stays set incident_status = p_outcome where id = p_stay_id;
