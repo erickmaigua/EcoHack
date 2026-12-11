@@ -8,6 +8,8 @@
   "license": {
     "name": "CC BY-NC-SA 4.0",
     "url": "https://creativecommons.org/licenses/by-nc-sa/4.0/deed.es",
+    "legalcode_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode",
+    "verified_in": "https://balcon.mag.gob.ec/geonetwork/srv/api/records/ddfa46d8-a8ce-4a9f-8107-618047e8b29b/formatters/xml",
     "terms": "Atribución, uso no comercial y compartir igual. Esta versión adaptada se distribuye con la misma licencia."
   },
   "source": {
@@ -33,6 +35,7 @@
   "total_source_polygons": 14540,
   "processing": {
     "simplified": true,
+    "note": "Versión simplificada y disuelta del original del MAG; los bordes son aproximados y no reemplaza la capa oficial.",
     "steps": [
       "Descarga por WFS en EPSG:4326, en lotes de 200, solo clases ALTA, MEDIA y BAJA",
       "Disolución por provincia, cantón y nivel",

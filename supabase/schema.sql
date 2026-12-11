@@ -20,7 +20,7 @@ create table if not exists public.users (
 
 create table if not exists public.shelters (
   id uuid primary key default gen_random_uuid(),
-  user_id uuid unique not null references public.users(id) on delete cascade,
+  user_id uuid not null references public.users(id) on delete cascade,
   title text not null,
   address_reference text not null,
   lat double precision not null,
