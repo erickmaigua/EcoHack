@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { useShelters } from '../hooks/useShelters'
 import OfflineMap from '../map/OfflineMap'
 import type { ServiceCode } from '../types/domain'
+import { SHELTER_TYPES, capacityTextError, type ShelterType } from '../types/shelterTypes'
 import { FALLBACK_LOCATION, SERVICES } from './labels'
 import Modal from './Modal'
 import { Button, Field, inputCls } from './ui'
@@ -15,7 +16,7 @@ interface Props {
 }
 
 type Gps = { lat: number; lng: number; accuracy: number | null; mode: 'gps' | 'map' }
-type Errors = Partial<Record<'title' | 'address' | 'capacity' | 'gps' | 'legal' | 'form', string>>
+type Errors = Partial<Record<'title' | 'address' | 'type' | 'capacity' | 'gps' | 'legal' | 'form', string>>
 
 /** Registro del domicilio o inmueble como albergue (RF-03): +18, ubicación exacta (GPS o mapa) y declaración legal. */
 export default function ShelterFormModal({ open, onClose, onDone }: Props) {
@@ -23,6 +24,7 @@ export default function ShelterFormModal({ open, onClose, onDone }: Props) {
   const { coords } = useLocation(false)
   const [title, setTitle] = useState('')
   const [address, setAddress] = useState('')
+  const [shelterType, setShelterType] = useState<ShelterType | ''>('')
   const [capacity, setCapacity] = useState('')
   const [services, setServices] = useState<ServiceCode[]>([])
   const [locMode, setLocMode] = useState<'gps' | 'map'>('gps')
@@ -36,6 +38,7 @@ export default function ShelterFormModal({ open, onClose, onDone }: Props) {
     if (!open) return
     setTitle('')
     setAddress('')
+    setShelterType('')
     setCapacity('')
     setServices([])
     setLocMode('gps')
@@ -44,6 +47,9 @@ export default function ShelterFormModal({ open, onClose, onDone }: Props) {
     setLegal(false)
     setErrors({})
   }, [open])
+
+  // Se recalcula al escribir o cambiar de tipo; el número escrito nunca se modifica.
+  const capacityMessage = capacity ? capacityTextError(capacity, shelterType || undefined) ?? undefined : errors.capacity
 
   const toggle = (c: ServiceCode) => setServices((v) => (v.includes(c) ? v.filter((x) => x !== c) : [...v, c]))
 
@@ -81,15 +87,16 @@ export default function ShelterFormModal({ open, onClose, onDone }: Props) {
   }
 
   const submit = async () => {
-    const cap = Number(capacity)
     const e: Errors = {}
     if (title.trim().length < 3) e.title = 'Escribe un nombre para reconocer tu albergue.'
     if (address.trim().length < 5) e.address = 'Escribe una referencia para llegar.'
-    if (!Number.isInteger(cap) || cap < 1) e.capacity = 'Indica cuántas personas caben, al menos una.'
+    if (!shelterType) e.type = 'Elige el tipo de inmueble.'
+    const invalidCapacity = capacityTextError(capacity, shelterType || undefined)
+    if (invalidCapacity) e.capacity = invalidCapacity
     if (!gps) e.gps = 'Captura el GPS o marca la ubicación exacta del inmueble en el mapa.'
     if (!legal) e.legal = 'Debes confirmar que eres dueño o tienes autorización.'
     setErrors(e)
-    if (Object.keys(e).length) return
+    if (Object.keys(e).length || !shelterType) return
     setBusy(true)
     try {
       await registerShelter({
@@ -97,7 +104,8 @@ export default function ShelterFormModal({ open, onClose, onDone }: Props) {
         address_reference: address.trim(),
         lat: gps!.lat,
         lng: gps!.lng,
-        total_capacity: cap,
+        shelter_type: shelterType,
+        total_capacity: Number(capacity),
         is_owner_or_authorized: true,
         services: services.map((service_code) => ({ service_code })),
       })
@@ -119,8 +127,26 @@ export default function ShelterFormModal({ open, onClose, onDone }: Props) {
         <Field id="sh-address" label="Referencia para llegar" error={errors.address}>
           <input id="sh-address" className={inputCls} value={address} onChange={(e) => setAddress(e.target.value)} aria-invalid={!!errors.address} placeholder="Junto a la tienda, casa verde de dos pisos" />
         </Field>
-        <Field id="sh-cap" label="¿Cuántas personas caben?" error={errors.capacity}>
-          <input id="sh-cap" className={`${inputCls} max-w-40`} inputMode="numeric" type="number" min={1} value={capacity} onChange={(e) => setCapacity(e.target.value)} aria-invalid={!!errors.capacity} />
+        <Field id="sh-type" label="Tipo de inmueble" error={errors.type} hint={shelterType ? `Máximo para este tipo: ${SHELTER_TYPES[shelterType].max} personas` : undefined}>
+          <select
+            id="sh-type"
+            className={inputCls}
+            required
+            value={shelterType}
+            onChange={(e) => {
+              setShelterType(e.target.value as ShelterType | '')
+              setErrors((prev) => ({ ...prev, type: undefined }))
+            }}
+            aria-invalid={!!errors.type}
+          >
+            <option value="" disabled>Elige un tipo</option>
+            {Object.entries(SHELTER_TYPES).map(([code, { label }]) => (
+              <option key={code} value={code}>{label}</option>
+            ))}
+          </select>
+        </Field>
+        <Field id="sh-cap" label="¿Cuántas personas caben?" error={capacityMessage}>
+          <input id="sh-cap" className={`${inputCls} max-w-40`} inputMode="numeric" type="text" autoComplete="off" value={capacity} onChange={(e) => setCapacity(e.target.value)} aria-invalid={!!capacityMessage} />
         </Field>
 
         <fieldset>

@@ -7,6 +7,7 @@ import type {
   CreateShelterInput,
   CheckInInput,
 } from '../types/domain';
+import { capacityError, isShelterType } from '../types/shelterTypes';
 
 export async function createShelterOfflineFirst(
   userId: string,
@@ -19,8 +20,12 @@ export async function createShelterOfflineFirst(
   if (!input.is_owner_or_authorized) {
     throw new Error('Debes aceptar la declaración jurada de propiedad o autorización.');
   }
-  if (input.total_capacity <= 0) {
-    throw new Error('La capacidad máxima debe ser mayor a 0.');
+  if (!isShelterType(input.shelter_type)) {
+    throw new Error('Debes elegir el tipo de inmueble.');
+  }
+  const invalidCapacity = capacityError(input.total_capacity, input.shelter_type);
+  if (invalidCapacity) {
+    throw new Error(invalidCapacity);
   }
   if (
     !Number.isFinite(input.lat) ||
@@ -43,6 +48,7 @@ export async function createShelterOfflineFirst(
     address_reference: input.address_reference.trim(),
     lat: input.lat,
     lng: input.lng,
+    shelter_type: input.shelter_type,
     total_capacity: input.total_capacity,
     occupied_spots: 0,
     is_owner_or_authorized: true,
