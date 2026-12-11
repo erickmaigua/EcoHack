@@ -1,5 +1,5 @@
 import { X } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import AlertModal from '../components/AlertModal'
 import MissionCard from '../components/MissionCard'
 import PageHeader from '../components/PageHeader'
@@ -28,12 +28,25 @@ export default function MapPage() {
   const { shelters, myActiveStay } = useShelters()
   const { alerts, missions, acceptMission } = useAlerts()
   const { riskZones } = useAdmin()
-  const { coords } = useLocation()
+  const { deviceCoords, coords, loading, error, attempt, locate } = useLocation()
   const toast = useToast()
   const [layers, setLayers] = useState<Layer[]>(['shelters', 'alerts', 'zones'])
   const [pin, setPin] = useState<MapPin | null>(null)
   const [checkIn, setCheckIn] = useState<ShelterWithServices | null>(null)
   const [sos, setSos] = useState(false)
+  const manualLocateRef = useRef(false)
+
+  useEffect(() => {
+    if (manualLocateRef.current && !loading && error) {
+      toast(error)
+      manualLocateRef.current = false
+    }
+  }, [loading, error, attempt, toast])
+
+  const handleLocateMe = () => {
+    manualLocateRef.current = true
+    locate()
+  }
 
   const toggle = (l: Layer) => setLayers((v) => (v.includes(l) ? v.filter((x) => x !== l) : [...v, l]))
   const shelter = pin?.type === 'shelter' ? shelters.find((s) => s.id === pin.id) : undefined
@@ -69,7 +82,9 @@ export default function MapPage() {
           shelters={layers.includes('shelters') ? shelters : []}
           alerts={layers.includes('alerts') ? alerts : []}
           riskZones={layers.includes('zones') ? riskZones : []}
-          userLocation={coords}
+          userLocation={deviceCoords}
+          onLocateUser={handleLocateMe}
+          locatingUser={loading}
           onSelectPin={setPin}
         />
 
