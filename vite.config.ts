@@ -37,6 +37,8 @@ export default defineConfig({
         skipWaiting: true,
         clientsClaim: true,
         cleanupOutdatedCaches: true,
+        // La política es una página aparte: no debe resolverse con index.html.
+        navigateFallbackDenylist: [/^\/privacidad\.html/],
         globPatterns: ['**/*.{js,css,html,ico,png,svg,json,geojson}'],
       },
     }),
