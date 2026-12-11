@@ -103,7 +103,7 @@ export default function ProfilePage() {
           </div>
         </section>
 
-        <section className="flex items-end">
+        <section className="flex items-end lg:hidden">
           <Button variant="ghost" icon={LogOut} onClick={() => { void signOut(); toast('Sesión cerrada') }}>Cerrar sesión</Button>
         </section>
       </div>
