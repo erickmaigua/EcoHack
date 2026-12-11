@@ -56,6 +56,14 @@ export default function MapPage() {
         </div>
       </PageHeader>
 
+      <p className="px-3 pt-3 text-[13px] leading-snug text-tinta lg:px-6">
+        <strong>Cobertura parcial de zonas de inundación:</strong> solo Guayas, Los Ríos, Manabí y Santo Domingo de los
+        Tsáchilas. Lo que no está pintado no está libre de riesgo. Fuente:{' '}
+        <a className="underline" href="https://balcon.mag.gob.ec/geonetwork/srv/spa/catalog.search#/metadata/ddfa46d8-a8ce-4a9f-8107-618047e8b29b" target="_blank" rel="noreferrer">MAG 2024</a>
+        {' '}(datos simplificados),{' '}
+        <a className="underline" href="https://creativecommons.org/licenses/by-nc-sa/4.0/deed.es" target="_blank" rel="noreferrer">CC BY-NC-SA 4.0</a>.
+      </p>
+
       <div className="relative min-h-0 flex-1 p-3 lg:p-6">
         <OfflineMap
           shelters={layers.includes('shelters') ? shelters : []}

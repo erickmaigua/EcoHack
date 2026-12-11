@@ -20,7 +20,7 @@ export default function SheltersPage() {
   const { coords } = useLocation()
   const toast = useToast()
   const [onlyFree, setOnlyFree] = useState(true)
-  const [onlyOfficial, setOnlyOfficial] = useState(false)
+  const [onlyVerified, setOnlyVerified] = useState(false)
   const [checkIn, setCheckIn] = useState<ShelterWithServices | null>(null)
   const [form, setForm] = useState(false)
   const [sos, setSos] = useState(false)
@@ -31,7 +31,7 @@ export default function SheltersPage() {
   const list = useMemo(
     () =>
       shelters
-        .filter((s) => !myShelterIds.has(s.id) && (!onlyFree || s.status === 'open') && (!onlyOfficial || s.is_verified))
+        .filter((s) => !myShelterIds.has(s.id) && (!onlyFree || s.status === 'open') && (!onlyVerified || s.is_verified))
         .map((s) => ({ s, d: distanceKm(coords, s) }))
         .sort(
           (a, b) =>
@@ -39,7 +39,7 @@ export default function SheltersPage() {
             Number(b.s.is_verified) - Number(a.s.is_verified) ||
             a.d - b.d,
         ),
-    [shelters, myShelterIds, onlyFree, onlyOfficial, coords],
+    [shelters, myShelterIds, onlyFree, onlyVerified, coords],
   )
   const stayShelter = myActiveStay ? shelters.find((s) => s.id === myActiveStay.shelter_id) : null
 
@@ -73,12 +73,12 @@ export default function SheltersPage() {
           <h2 className="display-tight mr-auto text-[18px]">{list.length} {list.length === 1 ? 'albergue' : 'albergues'} cerca</h2>
           <button
             type="button"
-            aria-pressed={onlyOfficial}
-            onClick={() => setOnlyOfficial((v) => !v)}
-            className={`inline-flex min-h-10 items-center gap-1.5 rounded-full px-4 text-[14px] font-bold ${onlyOfficial ? 'bg-principal text-white' : 'bg-superficie text-tinta-suave ring-1 ring-linea'}`}
+            aria-pressed={onlyVerified}
+            onClick={() => setOnlyVerified((v) => !v)}
+            className={`inline-flex min-h-10 items-center gap-1.5 rounded-full px-4 text-[14px] font-bold ${onlyVerified ? 'bg-principal text-white' : 'bg-superficie text-tinta-suave ring-1 ring-linea'}`}
           >
             <ShieldCheck size={15} aria-hidden />
-            <span>Solo oficiales</span>
+            <span>Solo verificados</span>
           </button>
           <button
             type="button"
