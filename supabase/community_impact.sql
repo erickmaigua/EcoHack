@@ -1,5 +1,5 @@
 -- Idirion: puntaje comunitario verificable.
--- Ejecutar una vez en Supabase después del esquema base.
+-- Ejecutar una vez en Supabase después de schema.sql y policies.sql.
 begin;
 
 alter table public.shelter_stays
@@ -24,29 +24,28 @@ drop policy if exists community_points_read_own on public.community_point_events
 create policy community_points_read_own on public.community_point_events
   for select to authenticated using (user_id = auth.uid() or private.is_admin());
 
--- La aplicación no puede fabricar, editar ni borrar los puntos.
-create or replace function private.community_points_immutable() returns trigger
-language plpgsql set search_path = public as $$
-begin
-  raise exception 'El historial de puntos es inmutable';
-end $$;
-drop trigger if exists community_points_immutable on public.community_point_events;
-create trigger community_points_immutable
-  before update or delete on public.community_point_events
-  for each row execute function private.community_points_immutable();
+-- La app solo recibe SELECT; no puede insertar, editar ni borrar puntos.
 
 create or replace function private.award_mission_points() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare
   v_severity int2;
   v_points int4;
+  v_certified boolean;
 begin
-  if new.mission_status <> 'resolved' or nullif(btrim(new.field_notes), '') is null then
+  -- Solo puntúa una transición real; no una misión creada ya como resuelta.
+  if tg_op <> 'UPDATE'
+     or old.mission_status not in ('accepted', 'on_way')
+     or new.mission_status <> 'resolved'
+     or nullif(btrim(new.field_notes), '') is null then
     return new;
   end if;
-  if tg_op = 'UPDATE' and old.mission_status = 'resolved' then return new; end if;
 
-  select severity into v_severity from public.alerts where id = new.alert_id;
+  select a.severity, u.brigadier_certified into v_severity, v_certified
+    from public.alerts a
+    join public.users u on u.id = new.brigadier_id
+    where a.id = new.alert_id;
+  if not coalesce(v_certified, false) then return new; end if;
   v_points := case v_severity when 2 then 50 when 3 then 100 else 0 end;
   if v_points > 0 then
     insert into public.community_point_events(user_id, source_type, source_id, points, description)
@@ -89,7 +88,8 @@ declare
   v_stay public.shelter_stays%rowtype;
   v_owner uuid;
 begin
-  if auth.uid() is null or p_outcome not in ('no_incident', 'incident_reported') then
+  if auth.uid() is null or p_outcome is null
+     or p_outcome not in ('no_incident', 'incident_reported') then
     raise exception 'Resultado de estadía no válido';
   end if;
 
@@ -136,7 +136,8 @@ create table if not exists public.community_certificates (
   community_level text not null,
   total_points int4 not null check (total_points > 0),
   public_name_consent boolean not null check (public_name_consent),
-  issued_at timestamptz not null default now()
+  issued_at timestamptz not null default now(),
+  unique (user_id, total_points, community_level)
 );
 alter table public.community_certificates enable row level security;
 revoke all on public.community_certificates from anon, authenticated;
@@ -144,14 +145,7 @@ grant select on public.community_certificates to authenticated;
 drop policy if exists community_certificates_read_own on public.community_certificates;
 create policy community_certificates_read_own on public.community_certificates
   for select to authenticated using (user_id = auth.uid() or private.is_admin());
-create or replace function private.certificates_immutable() returns trigger
-language plpgsql set search_path = public as $$
-begin
-  raise exception 'Los certificados emitidos son inmutables';
-end $$;
-drop trigger if exists certificates_immutable on public.community_certificates;
-create trigger certificates_immutable before update or delete on public.community_certificates
-  for each row execute function private.certificates_immutable();
+-- No hay permisos de escritura directa sobre certificados; solo los emite la RPC.
 
 create or replace function public.issue_community_certificate(p_public_name_consent boolean)
 returns table(certificate_code uuid, recipient_name text, community_level text, total_points int4, issued_at timestamptz)
@@ -185,8 +179,10 @@ begin
   end;
   insert into public.community_certificates(user_id, recipient_name, community_level, total_points, public_name_consent)
   values (auth.uid(), v_user.full_name, v_level, v_points, true)
-  returning community_certificates.certificate_code, community_certificates.issued_at
-    into v_code, v_issued;
+  on conflict (user_id, total_points, community_level) do nothing;
+  select certificate_code, issued_at into v_code, v_issued
+    from public.community_certificates
+    where user_id = auth.uid() and total_points = v_points and community_level = v_level;
   return query select v_code, v_user.full_name, v_level, v_points, v_issued;
 end $$;
 revoke all on function public.issue_community_certificate(boolean) from public, anon;
