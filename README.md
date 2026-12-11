@@ -86,3 +86,19 @@ npm run preview
 - No presentes datos de demostración como información oficial.
 - Mantén visible la atribución y los avisos de cobertura/licencia de los datos del MAG.
 
+
+## Impacto comunitario (punto 4)
+
+La migración `supabase/community_impact.sql` se aplica en Supabase **después** de `schema.sql` y `policies.sql`. Está preparada para repetirse de forma segura, pero se debe probar primero en un entorno de revisión. El sistema acredita puntos en un registro protegido de solo lectura para la app:
+
+- Misión resuelta con novedad de campo: 50 puntos (severidad media) o 100 (alta).
+- Albergue verificado y activo: 40 puntos.
+- Familia atendida con ingreso, salida y confirmación del anfitrión sin incidentes: 40 puntos por estadía.
+
+Para reducir el auto-reporte, no se puntúa una misión cuya alerta haya creado el mismo brigadista y un anfitrión no puede confirmar su propia estadía. Las alertas de otra persona siguen necesitando revisión operativa para descartar coordinación fraudulenta. Los albergues verificados y activos que ya existían antes de la migración no reciben puntos retroactivos.
+
+La progresión visible propuesta se basa en evidencia: “Voluntario Activo” al certificar el rol brigadista, “Rescatista” al registrar una primera misión válida, “Anfitrión Destacado” al registrar un albergue o estadía que genere puntos y “Referente Comunitario Minga” al completar ambos recorridos. El equipo debe validar esta regla antes de presentarla como reconocimiento oficial. El certificado HTML se puede imprimir o guardar como PDF; su código tiene una página pública de verificación y emitirlo requiere consentimiento para mostrar nombre, nivel y puntaje. Los canjes con comercios aliados siguen pendientes de registrar aliados, beneficios y condiciones aprobadas; no se muestran premios ficticios. Los aportes anteriores a la migración no se acreditan retroactivamente.
+
+
+
+La sección de Impacto comunitario conserva en este dispositivo una copia de solo lectura del puntaje, nivel, historial reciente y último certificado, e indica cuándo se sincronizó. La copia ayuda a consultar el progreso sin conexión, pero no acredita puntos: Supabase sigue siendo la fuente oficial. Las salidas hechas sin conexión aparecen para confirmar después de sincronizarse; para confirmar el resultado de una estadía sí se necesita conexión.
