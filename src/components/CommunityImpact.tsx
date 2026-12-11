@@ -28,6 +28,7 @@ export default function CommunityImpact({ userId, isCertified, shelters }: Props
   const [events, setEvents] = useState<PointEvent[]>([])
   const [stays, setStays] = useState<StayReview[]>([])
   const [error, setError] = useState('')
+  const [loading, setLoading] = useState(true)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [consent, setConsent] = useState(false)
   const [issuing, setIssuing] = useState(false)
@@ -36,23 +37,30 @@ export default function CommunityImpact({ userId, isCertified, shelters }: Props
   const shelterIds = shelters.map((s) => s.id).sort().join(',')
   const refresh = useCallback(async () => {
     setError('')
-    const [pointsResult, staysResult] = await Promise.all([
-      supabase.from('community_point_events')
-        .select('id,source_type,points,description,created_at')
-        .eq('user_id', userId).order('created_at', { ascending: false }),
-      shelterIds
-        ? supabase.from('shelter_stays')
-          .select('id,shelter_id,people_count,status,checked_out_at,incident_status')
-          .in('shelter_id', shelterIds.split(','))
-          .eq('status', 'checked_out').eq('incident_status', 'pending')
-        : Promise.resolve({ data: [], error: null }),
-    ])
-    if (pointsResult.error || staysResult.error) {
-      setError('No se pudo cargar el impacto. Verifica que la migración de recompensas esté aplicada y vuelve a intentar.')
-      return
+    setLoading(true)
+    try {
+      const [pointsResult, staysResult] = await Promise.all([
+        supabase.from('community_point_events')
+          .select('id,source_type,points,description,created_at')
+          .eq('user_id', userId).order('created_at', { ascending: false }),
+        shelterIds
+          ? supabase.from('shelter_stays')
+            .select('id,shelter_id,people_count,status,checked_out_at,incident_status')
+            .in('shelter_id', shelterIds.split(','))
+            .eq('status', 'checked_out').eq('incident_status', 'pending')
+          : Promise.resolve({ data: [], error: null }),
+      ])
+      if (pointsResult.error || staysResult.error) {
+        setError('No se pudo cargar el impacto. Si no hay conexión, vuelve a intentar cuando estés en línea; si persiste, verifica la migración de Supabase.')
+        return
+      }
+      setEvents((pointsResult.data ?? []) as PointEvent[])
+      setStays((staysResult.data ?? []) as StayReview[])
+    } catch {
+      setError('No se pudo conectar para consultar los puntos verificados. Intenta de nuevo cuando tengas internet.')
+    } finally {
+      setLoading(false)
     }
-    setEvents((pointsResult.data ?? []) as PointEvent[])
-    setStays((staysResult.data ?? []) as StayReview[])
   }, [userId, shelterIds])
 
   useEffect(() => { void refresh() }, [refresh])
@@ -70,41 +78,54 @@ export default function CommunityImpact({ userId, isCertified, shelters }: Props
 
   const reviewStay = async (stayId: string, outcome: 'no_incident' | 'incident_reported') => {
     setBusyId(stayId)
-    const result = await supabase.rpc('confirm_shelter_stay_outcome', {
-      p_stay_id: stayId,
-      p_outcome: outcome,
-    })
-    setBusyId(null)
-    if (result.error) {
-      setError(result.error.message || 'No se pudo confirmar el resultado de la estadía.')
-      return
+    try {
+      const result = await supabase.rpc('confirm_shelter_stay_outcome', {
+        p_stay_id: stayId,
+        p_outcome: outcome,
+      })
+      if (result.error) {
+        setError(result.error.message || 'No se pudo confirmar el resultado de la estadía.')
+        return
+      }
+      await refresh()
+    } catch {
+      setError('No se pudo confirmar la estadía. Intenta de nuevo cuando tengas internet.')
+    } finally {
+      setBusyId(null)
     }
-    await refresh()
   }
 
   const downloadCertificate = async () => {
     setCertificateError('')
     setIssuing(true)
-    const { data, error: issueError } = await supabase.rpc('issue_community_certificate', {
-      p_public_name_consent: consent,
-    })
-    setIssuing(false)
-    const certificate = Array.isArray(data) ? data[0] : data
-    if (issueError || !certificate) {
-      setCertificateError(issueError?.message || 'No se pudo emitir el certificado.')
-      return
+    try {
+      const { data, error: issueError } = await supabase.rpc('issue_community_certificate', {
+        p_public_name_consent: consent,
+      })
+      const certificate = Array.isArray(data) ? data[0] : data
+      if (issueError || !certificate) {
+        setCertificateError(issueError?.message || 'No se pudo emitir el certificado.')
+        return
+      }
+      const verifyUrl = `${window.location.origin}/verificar-certificado/${certificate.certificate_code}`
+      const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+      })[char]!)
+      const safeVerifyUrl = escapeHtml(verifyUrl)
+      const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Certificado Idirion</title><style>@page{size:landscape;margin:14mm}body{margin:0;background:#e7f0ed;color:#10231f;font:16px Arial,sans-serif}.sheet{box-sizing:border-box;max-width:1000px;min-height:680px;margin:32px auto;padding:64px;border:8px double #e9ab31;background:white;text-align:center;display:flex;flex-direction:column;justify-content:center}.brand{color:#08765e;font-size:20px;font-weight:bold;letter-spacing:3px}.title{margin:32px 0 12px;font-size:36px}.name{font-size:32px;font-weight:bold;color:#08765e}.level{margin:24px;font-size:22px}.meta{margin-top:28px;color:#405650}.code{font-family:monospace;overflow-wrap:anywhere}a{color:#08765e}@media print{body{background:white}.sheet{margin:0 auto;min-height:180mm;padding:30px;box-shadow:none}}</style></head><body><main class="sheet"><div class="brand">IDIRION · MINGA</div><h1 class="title">Certificado Cívico de Participación</h1><p>Se reconoce la contribución comunitaria verificada de</p><p class="name">${escapeHtml(certificate.recipient_name)}</p><p class="level">${escapeHtml(certificate.community_level)}</p><p>Puntos verificados: <strong>${Number(certificate.total_points)}</strong></p><div class="meta"><p>Emitido: ${escapeHtml(new Date(certificate.issued_at).toLocaleDateString('es-EC'))}</p><p>Código: <span class="code">${escapeHtml(certificate.certificate_code)}</span></p><p>Validar certificado: <a href="${safeVerifyUrl}">${safeVerifyUrl}</a></p><p>Constancia emitida por Idirion; no sustituye acreditaciones oficiales. Puedes imprimir o guardar esta página como PDF.</p></div></main></body></html>`
+      const url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }))
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = `certificado-idirion-${certificate.certificate_code}.html`
+      document.body.appendChild(anchor)
+      anchor.click()
+      anchor.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } catch {
+      setCertificateError('No se pudo emitir el certificado. Intenta de nuevo cuando tengas internet.')
+    } finally {
+      setIssuing(false)
     }
-    const verifyUrl = `${window.location.origin}/verificar-certificado/${certificate.certificate_code}`
-    const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => ({
-      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-    })[char]!)
-    const html = `<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Certificado Idirion</title><style>body{margin:0;background:#e7f0ed;color:#10231f;font:16px Arial,sans-serif}.sheet{box-sizing:border-box;max-width:900px;margin:32px auto;padding:64px;border:8px double #e9ab31;background:white;text-align:center}.brand{color:#08765e;font-size:20px;font-weight:bold;letter-spacing:3px}.title{margin:45px 0 12px;font-size:36px}.name{font-size:32px;font-weight:bold;color:#08765e}.level{margin:24px;font-size:22px}.meta{margin-top:40px;color:#405650}.code{font-family:monospace;overflow-wrap:anywhere}a{color:#08765e}@media print{body{background:white}.sheet{margin:0 auto;min-height:100vh;display:flex;flex-direction:column;justify-content:center}}</style><main class="sheet"><div class="brand">IDIRION · MINGA</div><h1 class="title">Certificado Cívico de Participación</h1><p>Se reconoce la contribución comunitaria verificada de</p><p class="name">${escapeHtml(certificate.recipient_name)}</p><p class="level">${escapeHtml(certificate.community_level)}</p><p>Puntos verificados: <strong>${Number(certificate.total_points)}</strong></p><div class="meta"><p>Emitido: ${escapeHtml(new Date(certificate.issued_at).toLocaleDateString('es-EC'))}</p><p>Código: <span class="code">${escapeHtml(certificate.certificate_code)}</span></p><p>Validar certificado: <a href="${verifyUrl}">${verifyUrl}</a></p><p>Desde el navegador puedes imprimir o guardar esta página como PDF.</p></div></main></html>`
-    const url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }))
-    const anchor = document.createElement('a')
-    anchor.href = url
-    anchor.download = `certificado-idirion-${certificate.certificate_code}.html`
-    anchor.click()
-    URL.revokeObjectURL(url)
   }
 
   return (
@@ -117,7 +138,7 @@ export default function CommunityImpact({ userId, isCertified, shelters }: Props
           <p className="mt-1 text-[14px] text-tinta-suave">Los puntos se registran una sola vez desde Supabase al cumplir cada acción.</p>
         </div>
         <span className="inline-flex items-center gap-1.5 rounded-full bg-guadua px-3 py-1 text-[14px] font-semibold text-manglar">
-          <Star size={15} aria-hidden />{points} puntos
+          <Star size={15} aria-hidden />{loading ? 'Cargando puntos…' : `${points} puntos`}
         </span>
       </div>
 
@@ -153,11 +174,16 @@ export default function CommunityImpact({ userId, isCertified, shelters }: Props
         </div>
       )}
 
-      {error && <p role="alert" className="rounded-control bg-senal/10 p-3 text-[14px] text-senal">{error}</p>}
+      {error && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-control bg-senal/10 p-3 text-[14px] text-senal">
+          <p>{error}</p>
+          <Button variant="ghost" disabled={loading} onClick={() => void refresh()}>Reintentar</Button>
+        </div>
+      )}
 
       <div className="flex flex-col gap-2 border-t border-linea pt-4">
         <h3 className="display-tight text-[16px]">Historial de puntos</h3>
-        {events.length ? (
+        {loading ? <p className="text-[14px] text-tinta-suave">Consultando historial verificado…</p> : events.length ? (
           <ul className="flex flex-col gap-2">
             {events.map((event) => (
               <li key={event.id} className="flex items-center justify-between gap-3 text-[14px]">
