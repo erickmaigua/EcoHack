@@ -84,3 +84,14 @@ npm run preview
 - No subas credenciales reales ni datos personales de pruebas.
 - No presentes datos de demostración como información oficial.
 - Mantén visible la atribución y los avisos de cobertura/licencia de los datos del MAG.
+
+
+## Impacto comunitario (punto 4)
+
+La migración `supabase/community_impact.sql` debe ejecutarse una sola vez en Supabase **después** de `schema.sql` y `policies.sql`. El sistema acredita puntos en un registro protegido de solo lectura para la app:
+
+- Misión resuelta con novedad de campo: 50 puntos (severidad media) o 100 (alta).
+- Albergue verificado y activo: 40 puntos.
+- Familia atendida con ingreso, salida y confirmación del anfitrión sin incidentes: 40 puntos por estadía.
+
+Los niveles se derivan de aportes registrados, no de umbrales inventados. El certificado HTML se puede imprimir o guardar como PDF; su código tiene una página pública de verificación y emitirlo requiere consentimiento para mostrar nombre, nivel y puntaje. Los canjes con comercios aliados siguen pendientes de registrar aliados, beneficios y condiciones aprobadas; no se muestran premios ficticios. Los aportes anteriores a la migración no se acreditan retroactivamente.
