@@ -1,4 +1,4 @@
-import { HardHat, House, Lock, LogOut, Mail, Moon, Phone } from 'lucide-react'
+import { HardHat, House, Lock, LogOut, Mail, Moon, Phone, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { useApagon, type ApagonMode } from '../components/ApagonProvider'
 import BrigadierActivationModal from '../components/BrigadierActivationModal'
@@ -20,7 +20,7 @@ const MODES: { key: ApagonMode; label: string }[] = [
 
 export default function ProfilePage() {
   const { user, capabilities, signOut } = useAuth()
-  const { myShelter, updateOccupiedSpots } = useShelters()
+  const { myShelters, updateOccupiedSpots } = useShelters()
   const { mode, setMode, active } = useApagon()
   const toast = useToast()
   const [form, setForm] = useState(false)
@@ -49,16 +49,33 @@ export default function ProfilePage() {
               {user.phone && <p className="flex items-center gap-1.5 text-[15px] text-tinta-suave"><Phone size={15} aria-hidden />{user.phone}</p>}
             </div>
           </div>
-          <RoleBadges user={user} hasShelter={!!myShelter} />
+          <RoleBadges user={user} hasShelter={myShelters.length > 0} />
         </section>
 
         <section className={section} aria-labelledby="h-alb">
-          <h2 id="h-alb" className={h2}>Mi albergue</h2>
-          {myShelter ? (
-            <ShelterCard shelter={myShelter} onUpdateSpots={(n) => updateOccupiedSpots(myShelter.id, n)} />
+          <div className="flex items-center justify-between gap-2">
+            <h2 id="h-alb" className={h2}>
+              {myShelters.length > 1 ? `Mis albergues (${myShelters.length})` : 'Mi albergue'}
+            </h2>
+            {user.is_adult && myShelters.length > 0 && (
+              <Button variant="secondary" icon={Plus} onClick={() => setForm(true)}>
+                Agregar otro
+              </Button>
+            )}
+          </div>
+          {myShelters.length > 0 ? (
+            <div className="flex flex-col gap-3">
+              {myShelters.map((shelter) => (
+                <ShelterCard
+                  key={shelter.id}
+                  shelter={shelter}
+                  onUpdateSpots={(n) => updateOccupiedSpots(shelter.id, n)}
+                />
+              ))}
+            </div>
           ) : user.is_adult ? (
             <div className="rounded-card bg-superficie p-5">
-              <p className="text-tinta-suave">Ofrece tu casa como refugio temporal. Necesitas estar en ella para capturar la ubicación.</p>
+              <p className="text-tinta-suave">Ofrece tu casa o inmueble como refugio temporal con ubicación GPS o marcada en el mapa.</p>
               <Button className="mt-3" icon={House} onClick={() => setForm(true)}>Registrar mi casa</Button>
             </div>
           ) : locked}

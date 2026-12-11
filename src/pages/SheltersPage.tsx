@@ -1,4 +1,4 @@
-import { DoorOpen, House, Lock } from 'lucide-react'
+import { DoorOpen, House, Lock, Plus, ShieldCheck } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import AlertModal from '../components/AlertModal'
 import PageHeader from '../components/PageHeader'
@@ -16,22 +16,30 @@ import type { ShelterWithServices } from '../types/domain'
 
 export default function SheltersPage() {
   const { user } = useAuth()
-  const { shelters, myShelter, myActiveStay, checkOutFromShelter } = useShelters()
+  const { shelters, myShelters, myActiveStay, checkOutFromShelter } = useShelters()
   const { coords } = useLocation()
   const toast = useToast()
   const [onlyFree, setOnlyFree] = useState(true)
+  const [onlyOfficial, setOnlyOfficial] = useState(false)
   const [checkIn, setCheckIn] = useState<ShelterWithServices | null>(null)
   const [form, setForm] = useState(false)
   const [sos, setSos] = useState(false)
   const [leaving, setLeaving] = useState(false)
 
+  const myShelterIds = useMemo(() => new Set(myShelters.map((s) => s.id)), [myShelters])
+
   const list = useMemo(
     () =>
       shelters
-        .filter((s) => s.id !== myShelter?.id && (!onlyFree || s.status === 'open'))
+        .filter((s) => !myShelterIds.has(s.id) && (!onlyFree || s.status === 'open') && (!onlyOfficial || s.is_verified))
         .map((s) => ({ s, d: distanceKm(coords, s) }))
-        .sort((a, b) => Number(b.s.status === 'open') - Number(a.s.status === 'open') || a.d - b.d),
-    [shelters, myShelter, onlyFree, coords],
+        .sort(
+          (a, b) =>
+            Number(b.s.status === 'open') - Number(a.s.status === 'open') ||
+            Number(b.s.is_verified) - Number(a.s.is_verified) ||
+            a.d - b.d,
+        ),
+    [shelters, myShelterIds, onlyFree, onlyOfficial, coords],
   )
   const stayShelter = myActiveStay ? shelters.find((s) => s.id === myActiveStay.shelter_id) : null
 
@@ -63,14 +71,27 @@ export default function SheltersPage() {
 
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="display-tight mr-auto text-[18px]">{list.length} {list.length === 1 ? 'albergue' : 'albergues'} cerca</h2>
-          <button type="button" aria-pressed={onlyFree} onClick={() => setOnlyFree((v) => !v)}
-            className={`min-h-10 rounded-full px-4 text-[14px] font-bold ${onlyFree ? 'bg-guadua text-manglar' : 'bg-superficie text-tinta-suave ring-1 ring-linea'}`}>
+          <button
+            type="button"
+            aria-pressed={onlyOfficial}
+            onClick={() => setOnlyOfficial((v) => !v)}
+            className={`inline-flex min-h-10 items-center gap-1.5 rounded-full px-4 text-[14px] font-bold ${onlyOfficial ? 'bg-principal text-white' : 'bg-superficie text-tinta-suave ring-1 ring-linea'}`}
+          >
+            <ShieldCheck size={15} aria-hidden />
+            <span>Solo oficiales</span>
+          </button>
+          <button
+            type="button"
+            aria-pressed={onlyFree}
+            onClick={() => setOnlyFree((v) => !v)}
+            className={`min-h-10 rounded-full px-4 text-[14px] font-bold ${onlyFree ? 'bg-guadua text-manglar' : 'bg-superficie text-tinta-suave ring-1 ring-linea'}`}
+          >
             Solo con cupos
           </button>
         </div>
 
         {list.length === 0 ? (
-          <Empty icon={House} title="No hay albergues abiertos cerca">Quita el filtro para ver los llenos o cerrados, o envía una alerta para pedir ayuda.</Empty>
+          <Empty icon={House} title="No hay albergues con esos filtros">Quita alguno de los filtros para ver otros refugios cercanos, o envía una alerta para pedir ayuda.</Empty>
         ) : (
           <ul className="flex flex-col gap-3">
             {list.map(({ s, d }) => (
@@ -82,17 +103,23 @@ export default function SheltersPage() {
           </ul>
         )}
 
-        {!myShelter && (
-          <section className="mt-2 rounded-card bg-manglar p-5 text-white">
-            <h2 className="display text-[22px]">¿Tienes espacio en tu casa?</h2>
-            <p className="mt-1 text-[15px] text-white/80">Regístrala como albergue temporal para tus vecinos. Tú decides cuántas personas caben.</p>
-            {user?.is_adult ? (
-              <Button className="mt-4 !bg-guadua !text-manglar" icon={House} onClick={() => setForm(true)}>Registrar mi casa</Button>
-            ) : (
-              <p className="mt-4 flex items-center gap-2 text-[15px] font-bold text-guadua"><Lock size={18} aria-hidden />Disponible desde los 18 años.</p>
-            )}
-          </section>
-        )}
+        <section className="mt-2 rounded-card bg-manglar p-5 text-white">
+          <h2 className="display text-[22px]">
+            {myShelters.length > 0 ? '¿Tienes otro inmueble disponible?' : '¿Tienes espacio en tu casa?'}
+          </h2>
+          <p className="mt-1 text-[15px] text-white/80">
+            {myShelters.length > 0
+              ? `Ya administras ${myShelters.length} ${myShelters.length === 1 ? 'albergue' : 'albergues'}. Puedes registrar propiedades adicionales con su ubicación exacta.`
+              : 'Regístrala como albergue temporal para tus vecinos. Tú decides cuántas personas caben.'}
+          </p>
+          {user?.is_adult ? (
+            <Button className="mt-4 !bg-guadua !text-manglar" icon={myShelters.length > 0 ? Plus : House} onClick={() => setForm(true)}>
+              {myShelters.length > 0 ? 'Registrar otro inmueble' : 'Registrar mi casa'}
+            </Button>
+          ) : (
+            <p className="mt-4 flex items-center gap-2 text-[15px] font-bold text-guadua"><Lock size={18} aria-hidden />Disponible desde los 18 años.</p>
+          )}
+        </section>
       </div>
 
       <SosButton onClick={() => setSos(true)} />

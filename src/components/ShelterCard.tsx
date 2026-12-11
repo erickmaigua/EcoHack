@@ -1,4 +1,4 @@
-import { BadgeCheck } from 'lucide-react'
+import { ShieldCheck } from 'lucide-react'
 import { useState } from 'react'
 import type { ShelterWithServices } from '../types/domain'
 import { SERVICES, km } from './labels'
@@ -24,6 +24,7 @@ export default function ShelterCard({ shelter: s, distance, onUpdateSpots, onChe
   const [busy, setBusy] = useState(false)
   const free = s.total_capacity - s.occupied_spots
   const open = s.status === 'open'
+  const verified = s.is_verified
 
   const change = async (n: number) => {
     if (!onUpdateSpots) return
@@ -36,7 +37,17 @@ export default function ShelterCard({ shelter: s, distance, onUpdateSpots, onChe
   }
 
   return (
-    <article className={`rounded-card bg-superficie p-4 ${open ? '' : 'opacity-80'}`} aria-label={s.title}>
+    <article
+      className={`rounded-card bg-superficie p-4 ${verified ? 'border-2 border-principal' : 'ring-1 ring-linea'} ${open ? '' : 'opacity-85'}`}
+      aria-label={s.title}
+    >
+      {verified && (
+        <div className="mb-2.5 flex items-center gap-1.5 rounded-control bg-superficie-2 px-2.5 py-1 text-[13px] font-bold text-principal">
+          <ShieldCheck size={16} aria-hidden className="shrink-0" />
+          <span>Albergue oficial / verificado</span>
+        </div>
+      )}
+
       <div className="flex items-start gap-2">
         <div className="min-w-0">
           <h3 className="display-tight text-[18px]">{s.title}</h3>
@@ -47,7 +58,7 @@ export default function ShelterCard({ shelter: s, distance, onUpdateSpots, onChe
         </div>
         <div className="ml-auto flex flex-col items-end gap-1">
           <Tag tone={STATUS[s.status].tone}>{STATUS[s.status].label}</Tag>
-          {s.is_verified && <Tag tone="ok" icon={BadgeCheck}>Verificado</Tag>}
+          {!verified && <Tag tone="neutral">Comunitario</Tag>}
         </div>
       </div>
 

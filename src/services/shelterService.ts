@@ -11,7 +11,7 @@ import type {
 export async function createShelterOfflineFirst(
   userId: string,
   input: CreateShelterInput
-): Promise<void> {
+): Promise<Shelter> {
   const user = await db.users.get(userId);
   if (!user || !user.is_adult) {
     throw new Error('Debes ser mayor de 18 años para registrar un albergue.');
@@ -22,10 +22,15 @@ export async function createShelterOfflineFirst(
   if (input.total_capacity <= 0) {
     throw new Error('La capacidad máxima debe ser mayor a 0.');
   }
-
-  const existingShelter = await db.shelters.where('user_id').equals(userId).first();
-  if (existingShelter) {
-    throw new Error('Ya tienes un albergue registrado en tu cuenta ciudadana.');
+  if (
+    !Number.isFinite(input.lat) ||
+    !Number.isFinite(input.lng) ||
+    input.lat < -90 ||
+    input.lat > 90 ||
+    input.lng < -180 ||
+    input.lng > 180
+  ) {
+    throw new Error('Debes indicar coordenadas geográficas válidas para el inmueble.');
   }
 
   const shelterId = crypto.randomUUID();
@@ -72,6 +77,7 @@ export async function createShelterOfflineFirst(
   });
 
   void processSyncQueue();
+  return shelter;
 }
 
 export async function updateShelterOccupiedSpotsOfflineFirst(

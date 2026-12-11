@@ -1,14 +1,16 @@
-import { HardHat, Lock, SearchX } from 'lucide-react'
+import { HardHat, Lock, Radar, SearchX } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import BrigadierActivationModal from '../components/BrigadierActivationModal'
 import MissionCard from '../components/MissionCard'
 import PageHeader from '../components/PageHeader'
 import { useToast } from '../components/Toast'
-import { NEEDS, distanceKm } from '../components/labels'
+import { NEEDS, distanceKm, km } from '../components/labels'
 import { Button, Empty } from '../components/ui'
 import { useLocation } from '../components/useLocation'
 import { useAlerts } from '../hooks/useAlerts'
 import { useAuth } from '../hooks/useAuth'
+
+const NEAR_MISSION_RADIUS_KM = 5
 
 export default function BrigadierPage() {
   const { user, capabilities } = useAuth()
@@ -21,12 +23,33 @@ export default function BrigadierPage() {
 
   const active = missions.filter((m) => m.mission_status === 'accepted' || m.mission_status === 'on_way')
   const done = missions.filter((m) => m.mission_status === 'resolved')
+  const byId = (id: string) => alerts.find((a) => a.id === id)
+
+  const activeAlerts = useMemo(
+    () => active.map((m) => byId(m.alert_id)).filter((a): a is NonNullable<typeof a> => Boolean(a)),
+    [active, alerts],
+  )
+
+  const nearMissionAlerts = useMemo(() => {
+    if (activeAlerts.length === 0) return []
+    const activeIds = new Set(activeAlerts.map((a) => a.id))
+    return alerts
+      .filter((a) => a.status === 'pending' && !activeIds.has(a.id))
+      .map((a) => {
+        const minMissionDist = Math.min(...activeAlerts.map((mAlert) => distanceKm(mAlert, a)))
+        return { a, missionDistance: minMissionDist, userDistance: distanceKm(coords, a) }
+      })
+      .filter((item) => item.missionDistance <= NEAR_MISSION_RADIUS_KM)
+      .sort((x, y) => x.missionDistance - y.missionDistance || y.a.severity - x.a.severity)
+  }, [alerts, activeAlerts, coords])
+
+  const nearIds = useMemo(() => new Set(nearMissionAlerts.map((item) => item.a.id)), [nearMissionAlerts])
+
   const pending = alerts
-    .filter((a) => a.status === 'pending')
+    .filter((a) => a.status === 'pending' && !nearIds.has(a.id))
     .filter((a) => !forMe || NEEDS[a.category].some((c) => myCodes.includes(c)))
     .map((a) => ({ a, d: distanceKm(coords, a) }))
     .sort((x, y) => y.a.severity - x.a.severity || x.d - y.d)
-  const byId = (id: string) => alerts.find((a) => a.id === id)
 
   if (!user?.brigadier_certified) {
     return (
@@ -56,6 +79,29 @@ export default function BrigadierPage() {
                   onProgress={async (s, n) => { await updateMissionProgress(m.id, s, n); toast(s === 'resolved' ? 'Misión resuelta' : 'Marcado en camino') }} />
               ) : null
             })}
+          </section>
+        )}
+
+        {nearMissionAlerts.length > 0 && (
+          <section className="flex flex-col gap-3 rounded-card border border-principal/30 bg-superficie-2/60 p-4" aria-labelledby="h-cerca-mision">
+            <div className="flex items-center gap-2">
+              <Radar size={20} className="shrink-0 text-principal" aria-hidden />
+              <div>
+                <h2 id="h-cerca-mision" className="display-tight text-[17px]">Emergencias cercanas a tu misión</h2>
+                <p className="text-sm text-tinta-suave">Alertas activas a menos de {NEAR_MISSION_RADIUS_KM} km del punto de tu misión actual.</p>
+              </div>
+            </div>
+            {nearMissionAlerts.map(({ a, missionDistance, userDistance }) => (
+              <div key={a.id} className="flex flex-col gap-1.5">
+                <p className="text-xs font-bold text-principal">A {km(missionDistance)} de tu misión en curso</p>
+                <MissionCard
+                  alert={a}
+                  distance={userDistance}
+                  myCodes={myCodes}
+                  onAccept={async () => { await acceptMission(a.id); toast('Misión cercana aceptada') }}
+                />
+              </div>
+            ))}
           </section>
         )}
 
