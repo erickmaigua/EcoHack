@@ -1,3 +1,7 @@
+import type { ShelterType } from './shelterTypes';
+
+export type { ShelterType };
+
 export type UserRole = 'citizen' | 'brigadier' | 'admin';
 
 export interface UserProfile {
@@ -46,6 +50,8 @@ export interface Shelter {
   address_reference: string;
   lat: number;
   lng: number;
+  /** Ausente o null en los albergues registrados antes de existir el tipo. */
+  shelter_type?: ShelterType | null;
   total_capacity: number;
   occupied_spots: number;
   is_owner_or_authorized: boolean;
@@ -163,6 +169,7 @@ export interface CreateShelterInput {
   address_reference: string;
   lat: number;
   lng: number;
+  shelter_type: ShelterType;
   total_capacity: number;
   is_owner_or_authorized: boolean;
   services: {

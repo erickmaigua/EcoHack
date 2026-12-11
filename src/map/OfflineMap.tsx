@@ -237,7 +237,7 @@ export function OfflineMap({
       const marker = L.marker([shelter.lat, shelter.lng], {
         icon: L.divIcon({
           className: 'marcador-albergue',
-          html: shelterSvg(shelter.status),
+          html: shelterSvg(shelter.status, 52, 58, shelter.shelter_type),
           iconSize: [52, 58],
           iconAnchor: [26, 51],
           tooltipAnchor: [0, -44],

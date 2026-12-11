@@ -29,7 +29,7 @@ begin
     select * from (values
       -- nombre, preparacion, actor, accion, esperado, comprobacion
       ('Menor no registra albergue', 'base', 'M',
-       $q$insert into public.shelters (user_id,title,address_reference,lat,lng,total_capacity,is_owner_or_authorized) values ('{M}','Prueba','Prueba',0,0,5,true)$q$, 'bloqueado', null),
+       $q$insert into public.shelters (user_id,title,address_reference,lat,lng,total_capacity,is_owner_or_authorized,shelter_type) values ('{M}','Prueba','Prueba',0,0,5,true,'house')$q$, 'bloqueado', null),
       ('Menor no registra curso de brigadista', 'base', 'M',
        $q$insert into public.brigadier_courses (user_id,score,passed) values ('{M}',100,true)$q$, 'bloqueado', null),
       ('Menor no declara capacidades', 'base', 'M',
@@ -43,9 +43,9 @@ begin
        $q$insert into public.alerts (user_id,category,severity,message,lat,lng) values ('{M}','flood',1,'prueba',0,0)$q$, 'permitido', null),
 
       ('Adulto si registra albergue', 'base', 'U',
-       $q$insert into public.shelters (user_id,title,address_reference,lat,lng,total_capacity,is_owner_or_authorized) values ('{U}','Prueba','Prueba',0,0,5,true)$q$, 'permitido', null),
+       $q$insert into public.shelters (user_id,title,address_reference,lat,lng,total_capacity,is_owner_or_authorized,shelter_type) values ('{U}','Prueba','Prueba',0,0,5,true,'house')$q$, 'permitido', null),
       ('Dueno registra un segundo albergue', 'albergue', 'U',
-       $q$insert into public.shelters (user_id,title,address_reference,lat,lng,total_capacity,is_owner_or_authorized) values ('{U}','Prueba 2','Prueba 2',0,0,5,true)$q$, 'permitido',
+       $q$insert into public.shelters (user_id,title,address_reference,lat,lng,total_capacity,is_owner_or_authorized,shelter_type) values ('{U}','Prueba 2','Prueba 2',0,0,5,true,'house')$q$, 'permitido',
        $q$select count(*) = 2 from public.shelters where user_id = '{U}'$q$),
       ('Usuario no puede hacerse admin', 'base', 'U',
        $q$update public.users set role = 'admin' where id = '{U}'$q$, 'sin cambio',

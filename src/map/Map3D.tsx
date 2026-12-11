@@ -12,6 +12,7 @@ import {
   ZONE_LINE_WIDTH,
   buildFeatureCollection,
   type FeatureKind,
+  SHELTER_FIGURES,
   SHELTER_STATUSES,
   shelterIconName,
   shelterSvg,
@@ -34,7 +35,7 @@ interface Props extends MapData {
 /** Registra los íconos 3D de albergue (uno por estado) como imágenes del mapa. */
 function addShelterImages(map: maplibregl.Map) {
   const [w, h] = [104, 116]; // el doble del tamaño en pantalla, para que se vea nítido
-  for (const status of SHELTER_STATUSES) {
+  for (const figure of SHELTER_FIGURES) for (const status of SHELTER_STATUSES) {
     const img = new Image(w, h);
     img.onload = () => {
       const canvas = document.createElement('canvas');
@@ -43,10 +44,10 @@ function addShelterImages(map: maplibregl.Map) {
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
       ctx.drawImage(img, 0, 0, w, h);
-      const name = shelterIconName(status);
+      const name = shelterIconName(status, figure);
       if (!map.hasImage(name)) map.addImage(name, ctx.getImageData(0, 0, w, h), { pixelRatio: 2 });
     };
-    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(shelterSvg(status, w, h))}`;
+    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(shelterSvg(status, w, h, figure))}`;
   }
 }
 
@@ -89,7 +90,7 @@ function addDataLayers(map: maplibregl.Map) {
     source: 'idirion',
     filter: ['all', isPoint, ['==', ['get', 'kind'], 'shelter']],
     layout: {
-      'icon-image': ['concat', 'albergue-', ['get', 'status']],
+      'icon-image': ['concat', 'albergue-', ['get', 'figure'], '-', ['get', 'status']],
       'icon-anchor': 'bottom',
       'icon-allow-overlap': true,
       'icon-ignore-placement': true,
