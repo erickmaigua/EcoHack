@@ -54,7 +54,7 @@ const EMPTY_ZONE_FORM: ZoneFormState = {
 
 /** Panel cerrado para role === 'admin' (RF-08). */
 export default function AdminPage() {
-  const { user } = useAuth()
+  const { user, loading } = useAuth()
   const { shelters } = useShelters()
   const {
     auditLogs,
@@ -76,7 +76,8 @@ export default function AdminPage() {
   const [zoneError, setZoneError] = useState('')
   const [deletingZoneId, setDeletingZoneId] = useState<string | null>(null)
 
-  if (user?.role !== 'admin') return <Navigate to="/" replace />
+  if (loading || !user) return null
+  if (user.role !== 'admin') return <Navigate to="/" replace />
 
   const review = shelters.filter((s) => s.status !== 'closed').sort((a, b) => Number(a.is_verified) - Number(b.is_verified))
   const sortedBrigadiers = [...brigadiers].sort((a, b) => Number(a.brigadier_certified) - Number(b.brigadier_certified))
