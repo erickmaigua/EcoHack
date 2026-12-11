@@ -1,5 +1,5 @@
-import { House, LifeBuoy, MapPin, Phone, ShieldAlert, WifiOff, type LucideIcon } from 'lucide-react'
-import { useState } from 'react'
+import { Phone, ShieldAlert, WifiOff } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import GoogleSignInButton from '../components/GoogleSignInButton'
 import { Button, Field, inputCls } from '../components/ui'
 import { useAuth } from '../hooks/useAuth'
@@ -7,30 +7,79 @@ import { useAuth } from '../hooks/useAuth'
 /* Paleta del login: cambia estos tres valores para recolorear toda la pantalla. */
 const FONDO = '#0F6B4F'
 const CREMA = '#FFF3DA'
-const SOL = '#FFC93C'
 
 /** Celular ecuatoriano: 09 + 8 dígitos. Convencional: 0 + código de provincia (2-7) + 7 dígitos. Solo números. */
 const TELEFONO_EC = /^(09\d{8}|0[2-7]\d{7})$/
 
-const BENEFICIOS: { icon: LucideIcon; titulo: string; texto: string }[] = [
-  { icon: MapPin, titulo: 'Encuentra albergue', texto: 'Los más cercanos y con cupo disponible.' },
-  { icon: House, titulo: 'Ofrece tu casa', texto: 'Registra un espacio seguro para tus vecinos.' },
-  { icon: LifeBuoy, titulo: 'Ayuda como brigadista', texto: 'Atiende alertas cerca de ti con el COE.' },
-]
+/** Mueve las capas con el puntero o con la inclinación del teléfono (si el equipo lo permite). Respeta "reducir movimiento". */
+function useProfundidad() {
+  const ref = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const el = ref.current
+    if (!el || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    let raf = 0
+    const mover = (x: number, y: number) => {
+      cancelAnimationFrame(raf)
+      raf = requestAnimationFrame(() => {
+        el.style.setProperty('--px', Math.max(-1, Math.min(1, x)).toFixed(3))
+        el.style.setProperty('--py', Math.max(-1, Math.min(1, y)).toFixed(3))
+      })
+    }
+    const onPointer = (e: PointerEvent) => mover((e.clientX / window.innerWidth) * 2 - 1, (e.clientY / window.innerHeight) * 2 - 1)
+    const onTilt = (e: DeviceOrientationEvent) => {
+      if (e.gamma == null || e.beta == null) return
+      mover(e.gamma / 25, (e.beta - 45) / 25)
+    }
+    window.addEventListener('pointermove', onPointer, { passive: true })
+    window.addEventListener('deviceorientation', onTilt, { passive: true })
+    return () => {
+      cancelAnimationFrame(raf)
+      window.removeEventListener('pointermove', onPointer)
+      window.removeEventListener('deviceorientation', onTilt)
+    }
+  }, [])
+  return ref
+}
 
-/** Foto del kit de emergencia dentro de un cuadro (public/login/kit.webp). Si falta el archivo, no se muestra. */
-function Escenario({ className = '' }: { className?: string }) {
+/** Mueve una capa según --px/--py: `k` es cuántos píxeles se desplaza (más alto = capa más cercana). */
+const capa = (kx: number, ky: number, extra = '') => ({
+  transform: `translate3d(calc(var(--px, 0) * ${kx}px), calc(var(--py, 0) * ${ky}px), 0) ${extra}`,
+})
+
+/**
+ * Título gigante detrás y kit de emergencia recortado delante (public/login/kit.webp), en capas con sombra suave.
+ * Si falta la imagen, queda solo el título.
+ */
+function Escena() {
   const [ok, setOk] = useState(true)
-  if (!ok) return null
   return (
-    <div className={`overflow-hidden rounded-sheet shadow-2xl shadow-[#03241a]/50 ring-1 ring-white/20 ${className}`} aria-hidden>
-      <img
-        src="/login/kit.webp"
-        alt=""
-        draggable={false}
-        onError={() => setOk(false)}
-        className="size-full object-cover"
-      />
+    <div className="relative">
+      <h1
+        className="display relative z-0 -ml-1 text-[clamp(52px,20vw,100px)] leading-[.85] tracking-[-0.03em] transition-transform duration-200 ease-out lg:text-[128px]"
+        style={{ ...capa(-7, -4), textShadow: '0 18px 28px rgba(0,30,20,.30)' }}
+      >
+        Idirion
+      </h1>
+      {ok && (
+        <div className="relative z-10 mx-auto mt-1 w-[94%] max-w-[26rem] lg:mt-0 lg:max-w-[27rem] max-lg:[@media(max-height:700px)]:hidden" aria-hidden>
+          <div
+            className="pointer-events-none absolute inset-x-[-10%] inset-y-[-8%] rounded-full bg-[radial-gradient(closest-side,rgba(255,255,255,.18),transparent)] transition-transform duration-200 ease-out"
+            style={capa(-4, -2)}
+          />
+          <div
+            className="pointer-events-none absolute inset-x-[6%] -bottom-2 h-7 rounded-full bg-black/45 blur-xl transition-transform duration-200 ease-out"
+            style={capa(8, 4)}
+          />
+          <img
+            src="/login/kit.webp"
+            alt=""
+            draggable={false}
+            onError={() => setOk(false)}
+            className="relative block h-auto w-full select-none drop-shadow-[0_22px_22px_rgba(0,25,15,.45)] transition-transform duration-200 ease-out"
+            style={capa(14, 7, 'rotate(calc(var(--px, 0) * 1.2deg))')}
+          />
+        </div>
+      )}
     </div>
   )
 }
@@ -45,6 +94,7 @@ export default function LoginPage() {
   const [errors, setErrors] = useState<{ birth?: string; phone?: string }>({})
   const [authError, setAuthError] = useState<string | null>(null)
   const needsOnboarding = Boolean(user && !user.birth_date)
+  const raiz = useProfundidad()
 
   const signIn = async () => {
     setAuthError(null)
@@ -96,30 +146,20 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="relative flex min-h-dvh flex-col overflow-hidden text-[var(--crema)]" style={{ background: FONDO, ['--crema' as string]: CREMA }}>
+    <main ref={raiz} className="relative flex min-h-dvh flex-col overflow-hidden text-[var(--crema)]" style={{ background: FONDO, ['--crema' as string]: CREMA }}>
       <div className="relative mx-auto flex w-full max-w-md flex-1 flex-col px-6 pb-8 pt-[max(24px,env(safe-area-inset-top))] lg:max-w-6xl lg:flex-row lg:items-center lg:gap-14 lg:px-10 lg:py-6">
         <section className="lg:flex-1">
-          <img src="/favicon.svg" alt="" aria-hidden className="mb-4 size-14 lg:size-16" />
-          <h1 className="display -ml-1 text-[clamp(48px,18vw,92px)] leading-[.85] tracking-[-0.03em] lg:text-[124px]">Idirion</h1>
-          <p className="mt-4 max-w-[28ch] text-[20px] font-bold leading-snug lg:text-[26px]">
+          <div className="mb-3 flex items-center gap-3">
+            <img src="/favicon.svg" alt="" aria-hidden className="size-12 lg:size-14" />
+            <p className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3.5 py-1.5 text-[14px] font-bold">
+              <WifiOff size={15} aria-hidden />
+              Funciona aunque se vaya la señal
+            </p>
+          </div>
+          <Escena />
+          <p className="relative z-20 mt-5 max-w-[30ch] text-[19px] font-bold leading-snug lg:mt-6 lg:text-[24px]">
             Encuentra albergue, ofrece tu casa o ayuda como brigadista.
           </p>
-          <p className="mt-3 inline-flex items-center gap-2 rounded-full bg-white/15 px-3.5 py-1.5 text-[14px] font-bold">
-            <WifiOff size={15} aria-hidden />
-            Funciona aunque se vaya la señal
-          </p>
-          <Escenario className="mt-6 aspect-[16/9] w-full lg:mt-6 lg:h-52 lg:w-auto max-lg:[@media(max-height:700px)]:hidden" />
-          <ul className="mt-6 grid grid-cols-3 gap-2 text-center lg:grid-cols-1 lg:gap-4 lg:text-left">
-            {BENEFICIOS.map(({ icon: Icono, titulo, texto }) => (
-              <li key={titulo} className="flex flex-col items-center gap-2 lg:flex-row lg:items-start lg:gap-3.5">
-                <Icono size={22} className="mt-0.5 shrink-0" style={{ color: SOL }} aria-hidden />
-                <span>
-                  <span className="block text-[14px] font-bold leading-tight lg:text-[18px]">{titulo}</span>
-                  <span className="mt-0.5 hidden text-[15px] opacity-85 lg:block">{texto}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
         </section>
 
         <div className="mt-auto w-full pt-6 lg:mt-0 lg:w-[26rem] lg:shrink-0 lg:pt-0">
