@@ -1,7 +1,12 @@
-import { Check, LocateFixed, MapPin } from 'lucide-react'
+import { Check, Info, LocateFixed, MapPin } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useShelters } from '../hooks/useShelters'
 import OfflineMap from '../map/OfflineMap'
+import {
+  MAX_SHELTER_CAPACITY,
+  MIN_SHELTER_CAPACITY,
+  isWithinEcuadorBounds,
+} from '../services/shelterService'
 import type { ServiceCode } from '../types/domain'
 import { FALLBACK_LOCATION, SERVICES } from './labels'
 import Modal from './Modal'
@@ -84,15 +89,21 @@ export default function ShelterFormModal({ open, onClose, onDone }: Props) {
     const cap = Number(capacity)
     const e: Errors = {}
     if (title.trim().length < 3) e.title = 'Escribe un nombre para reconocer tu albergue.'
-    if (address.trim().length < 5) e.address = 'Escribe una referencia para llegar.'
-    if (!Number.isInteger(cap) || cap < 1) e.capacity = 'Indica cuántas personas caben, al menos una.'
-    if (!gps) e.gps = 'Captura el GPS o marca la ubicación exacta del inmueble en el mapa.'
+    if (address.trim().length < 8) e.address = 'Escribe una referencia clara (al menos 8 caracteres) para llegar.'
+    if (!Number.isInteger(cap) || cap < MIN_SHELTER_CAPACITY || cap > MAX_SHELTER_CAPACITY) {
+      e.capacity = `Indica una capacidad realista entre ${MIN_SHELTER_CAPACITY} y ${MAX_SHELTER_CAPACITY} personas.`
+    }
+    if (!gps) {
+      e.gps = 'Captura el GPS o marca la ubicación exacta del inmueble en el mapa.'
+    } else if (!isWithinEcuadorBounds(gps.lat, gps.lng)) {
+      e.gps = 'El punto marcado debe estar dentro de Ecuador.'
+    }
     if (!legal) e.legal = 'Debes confirmar que eres dueño o tienes autorización.'
     setErrors(e)
     if (Object.keys(e).length) return
     setBusy(true)
     try {
-      await registerShelter({
+      const created = await registerShelter({
         title: title.trim(),
         address_reference: address.trim(),
         lat: gps!.lat,
@@ -101,7 +112,11 @@ export default function ShelterFormModal({ open, onClose, onDone }: Props) {
         is_owner_or_authorized: true,
         services: services.map((service_code) => ({ service_code })),
       })
-      onDone?.('Albergue registrado correctamente')
+      onDone?.(
+        created.is_verified
+          ? 'Albergue registrado y verificado automáticamente'
+          : 'Albergue registrado (pendiente de completar datos para verificación)'
+      )
       onClose()
     } catch (err) {
       setErrors({ form: err instanceof Error ? err.message : 'No se pudo guardar. Revisa los datos y vuelve a intentar.' })
@@ -113,25 +128,48 @@ export default function ShelterFormModal({ open, onClose, onDone }: Props) {
   return (
     <Modal open={open} onClose={onClose} title="Registrar inmueble como albergue" footer={<Button className="w-full" onClick={submit} busy={busy}>Registrar albergue</Button>}>
       <div className="flex flex-col gap-5">
+        <div className="flex items-start gap-2.5 rounded-card border border-principal/30 bg-superficie p-3.5 text-[14px] text-tinta-suave">
+          <Info size={18} className="mt-0.5 shrink-0 text-principal" aria-hidden />
+          <p>
+            Registra únicamente viviendas, casas comunales o locales seguros bajo tu responsabilidad directa. Si completas referencia clara y servicios básicos, el sistema lo <strong className="text-tinta">verifica automáticamente</strong>.
+          </p>
+        </div>
+
         <Field id="sh-title" label="Nombre del albergue" hint="Ejemplo: Casa Familia Mendoza, barrio Zaracay" error={errors.title}>
           <input id="sh-title" className={inputCls} value={title} onChange={(e) => setTitle(e.target.value)} aria-invalid={!!errors.title} autoComplete="off" />
         </Field>
-        <Field id="sh-address" label="Referencia para llegar" error={errors.address}>
+        <Field id="sh-address" label="Referencia para llegar" hint="Ejemplo: Calle 3 y Av. Quito, junto a la tienda, casa verde de dos pisos" error={errors.address}>
           <input id="sh-address" className={inputCls} value={address} onChange={(e) => setAddress(e.target.value)} aria-invalid={!!errors.address} placeholder="Junto a la tienda, casa verde de dos pisos" />
         </Field>
-        <Field id="sh-cap" label="¿Cuántas personas caben?" error={errors.capacity}>
-          <input id="sh-cap" className={`${inputCls} max-w-40`} inputMode="numeric" type="number" min={1} value={capacity} onChange={(e) => setCapacity(e.target.value)} aria-invalid={!!errors.capacity} />
+        <Field
+          id="sh-cap"
+          label="¿Cuántas personas caben?"
+          hint={`Entre ${MIN_SHELTER_CAPACITY} y ${MAX_SHELTER_CAPACITY} personas (ej. una vivienda familiar suele alojar de 4 a 20 personas).`}
+          error={errors.capacity}
+        >
+          <input
+            id="sh-cap"
+            className={`${inputCls} max-w-40`}
+            inputMode="numeric"
+            type="number"
+            min={MIN_SHELTER_CAPACITY}
+            max={MAX_SHELTER_CAPACITY}
+            value={capacity}
+            onChange={(e) => setCapacity(e.target.value)}
+            aria-invalid={!!errors.capacity}
+          />
         </Field>
 
         <fieldset>
           <legend className="mb-2 text-[15px] font-bold">¿Qué puedes ofrecer?</legend>
+          <p className="mb-2 text-sm text-tinta-suave">Marca al menos un servicio disponible para agilizar la verificación automática.</p>
           <div className="grid grid-cols-2 gap-2">
             {(Object.keys(SERVICES) as ServiceCode[]).map((c) => {
               const { label, icon: Icon } = SERVICES[c]
               const on = services.includes(c)
               return (
                 <button key={c} type="button" role="checkbox" aria-checked={on} onClick={() => toggle(c)}
-                  className={`flex min-h-12 items-center gap-2 rounded-control border-2 px-3 text-left text-[15px] ${on ? 'border-principal bg-superficie font-bold' : 'border-linea bg-superficie text-tinta-suave'}`}>
+                  className={`flex min-h-12 items-center gap-2 rounded-control border-2 bg-superficie px-3 text-left text-[15px] ${on ? 'border-principal bg-superficie font-bold' : 'border-linea bg-superficie text-tinta-suave'}`}>
                   <Icon size={18} aria-hidden className={on ? 'text-principal' : ''} />
                   <span className="min-w-0 flex-1">{label}</span>
                   {on && <Check size={16} aria-hidden />}
@@ -193,7 +231,6 @@ export default function ShelterFormModal({ open, onClose, onDone }: Props) {
               </div>
             </div>
           )}
-
           {gps && (
             <p className="mt-3 flex items-center gap-2 text-[14px] text-tinta-suave">
               <MapPin size={16} className="shrink-0 text-principal" aria-hidden />

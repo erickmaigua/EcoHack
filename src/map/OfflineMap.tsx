@@ -1,8 +1,8 @@
 /// <reference types="vite/client" />
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { LocateFixed } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { LocateFixed, WifiOff } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import type { Alert, RiskZone, ShelterWithServices } from '../types/domain';
 import type { Coordinates } from './gpsValidator';
 
@@ -30,6 +30,10 @@ interface OfflineMapProps {
 
 const DEFAULT_CENTER: [number, number] = [-0.2532, -79.1754];
 const USER_FOCUS_ZOOM = 16;
+const ECUADOR_MAX_BOUNDS: L.LatLngBoundsExpression = [
+  [-6.5, -93.0],
+  [2.5, -74.0],
+];
 
 export function OfflineMap({
   shelters = [],
@@ -51,12 +55,33 @@ export function OfflineMap({
   const onPickRef = useRef(onPickLocation);
   onPickRef.current = onPickLocation;
 
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
+  const [tilesUnavailable, setTilesUnavailable] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? !navigator.onLine : false
+  );
+
+  useEffect(() => {
+    const handleOnline = () => {
+      setIsOnline(true);
+      setTilesUnavailable(false);
+    };
+    const handleOffline = () => {
+      setIsOnline(false);
+      setTilesUnavailable(true);
+    };
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
   useEffect(() => {
     if (!mapContainerRef.current || mapInstanceRef.current) return;
-
-    if ('caches' in window) {
-      void caches.delete('osm-map-tiles');
-    }
 
     const initialCenter: [number, number] = pickedLocation
       ? [pickedLocation.lat, pickedLocation.lng]
@@ -71,14 +96,32 @@ export function OfflineMap({
     const map = L.map(mapContainerRef.current, {
       center: initialCenter,
       zoom: userLocation || pickedLocation ? USER_FOCUS_ZOOM : 14,
+      minZoom: 6,
+      maxZoom: 19,
+      maxBounds: ECUADOR_MAX_BOUNDS,
+      maxBoundsViscosity: 0.85,
       zoomControl: false,
     });
 
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    const tileLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap contributors',
       maxZoom: 19,
       crossOrigin: true,
-    }).addTo(map);
+    });
+
+    tileLayer.on('tileerror', () => {
+      if (!navigator.onLine) {
+        setTilesUnavailable(true);
+      }
+    });
+
+    tileLayer.on('tileload', () => {
+      if (navigator.onLine) {
+        setTilesUnavailable(false);
+      }
+    });
+
+    tileLayer.addTo(map);
 
     map.on('click', (e: L.LeafletMouseEvent) => {
       onPickRef.current?.({
@@ -225,7 +268,7 @@ export function OfflineMap({
         fillColor: '#dc2626',
         fillOpacity: 1,
       })
-        .bindTooltip('Punto marcado para el reporte')
+        .bindTooltip('Punto marcado')
         .addTo(layerGroup);
     }
   }, [shelters, alerts, riskZones, userLocation, pickedLocation, onSelectPin]);
@@ -237,15 +280,40 @@ export function OfflineMap({
         duration: 0.6,
       });
     }
-    if (onLocateUser) {
-      pendingRecenterRef.current = true;
-      onLocateUser();
-    }
+    pendingRecenterRef.current = true;
+    onLocateUser?.();
   };
+
+  const showOfflineOverlay = !isOnline || tilesUnavailable;
 
   return (
     <div className="relative h-full w-full">
-      <div ref={mapContainerRef} className={className} />
+      <div
+        ref={mapContainerRef}
+        className={className}
+        style={
+          showOfflineOverlay
+            ? {
+                backgroundColor: '#0f172a',
+                backgroundImage:
+                  'linear-gradient(to right, rgba(148, 163, 184, 0.14) 1px, transparent 1px), linear-gradient(to bottom, rgba(148, 163, 184, 0.14) 1px, transparent 1px)',
+                backgroundSize: '32px 32px',
+              }
+            : undefined
+        }
+      />
+
+      {showOfflineOverlay && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="pointer-events-none absolute top-3 left-3 z-[500] flex max-w-[calc(100%-9.5rem)] items-center gap-2 rounded-full bg-slate-900/90 px-3 py-1.5 text-[12px] font-bold text-amber-200 shadow-md ring-1 ring-amber-400/40"
+        >
+          <WifiOff size={14} className="shrink-0 text-amber-400" aria-hidden />
+          <span className="truncate">Sin internet · GPS y puntos locales activos</span>
+        </div>
+      )}
+
       {(userLocation || onLocateUser) && (
         <button
           type="button"

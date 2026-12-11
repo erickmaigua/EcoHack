@@ -20,7 +20,14 @@ const STATUS = {
   closed: { label: 'Cerrado', tone: 'neutral' as const },
 }
 
-export default function ShelterCard({ shelter: s, distance, onUpdateSpots, onCheckIn, checkInDisabledReason, compact }: Props) {
+export default function ShelterCard({
+  shelter: s,
+  distance,
+  onUpdateSpots,
+  onCheckIn,
+  checkInDisabledReason,
+  compact = false,
+}: Props) {
   const [busy, setBusy] = useState(false)
   const free = s.total_capacity - s.occupied_spots
   const open = s.status === 'open'
@@ -38,13 +45,13 @@ export default function ShelterCard({ shelter: s, distance, onUpdateSpots, onChe
 
   return (
     <article
-      className={`rounded-card bg-superficie p-4 ${verified ? 'border-2 border-principal' : 'ring-1 ring-linea'} ${open ? '' : 'opacity-85'}`}
+      className={`rounded-card bg-superficie ${compact ? 'p-3.5' : 'p-4'} ${verified ? 'border-2 border-principal' : 'ring-1 ring-linea'} ${open ? '' : 'opacity-85'}`}
       aria-label={s.title}
     >
       {verified && (
         <div className="mb-2.5 flex items-center gap-1.5 rounded-control bg-superficie-2 px-2.5 py-1 text-[13px] font-bold text-principal">
           <ShieldCheck size={16} aria-hidden className="shrink-0" />
-          <span>Verificado</span>
+          <span>Albergue verificado</span>
         </div>
       )}
 
@@ -58,34 +65,42 @@ export default function ShelterCard({ shelter: s, distance, onUpdateSpots, onChe
         </div>
         <div className="ml-auto flex flex-col items-end gap-1">
           <Tag tone={STATUS[s.status].tone}>{STATUS[s.status].label}</Tag>
-          {!verified && <Tag tone="neutral">No verificado</Tag>}
+          {!verified && <Tag tone="neutral">En revisión</Tag>}
         </div>
       </div>
 
       <div className="mt-3 flex items-end justify-between gap-3">
         <p className="flex items-baseline gap-2">
           <span className="display-tight text-[32px] leading-none tabular-nums">{open ? free : s.occupied_spots}</span>
-          <span className="text-[15px] text-tinta-suave">{open ? `cupos libres de ${s.total_capacity}` : `de ${s.total_capacity} ocupados`}</span>
+          <span className="text-[15px] text-tinta-suave">
+            {open ? `cupos libres de ${s.total_capacity}` : `de ${s.total_capacity} ocupados`}
+          </span>
         </p>
-        {onUpdateSpots && <Stepper label="Personas dentro" value={s.occupied_spots} min={0} max={s.total_capacity} onChange={change} busy={busy} />}
-      </div>
-      <div className="mt-2">
-        <Meter value={s.occupied_spots} max={s.total_capacity} muted={!open} />
+        {onUpdateSpots && (
+          <Stepper label="Personas dentro" value={s.occupied_spots} min={0} max={s.total_capacity} onChange={change} busy={busy} />
+        )}
       </div>
 
-      {!compact && s.services.length > 0 && (
-        <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="Servicios">
-          {s.services.map((x) => {
-            const { label, icon: Icon } = SERVICES[x.service_code]
-            return (
-              <li key={x.id} className="inline-flex items-center gap-1.5 rounded-full bg-superficie-2 px-2.5 py-1 text-[13px] text-tinta">
-                <Icon size={14} aria-hidden className="text-principal" />
-                {label}
-              </li>
-            )
-          })}
-        </ul>
-      )}
+      <div className="mt-2">
+        <Meter value={s.occupied_spots} max={s.total_capacity} muted={!open} />
+
+        {s.services.length > 0 && (
+          <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="Servicios">
+            {s.services.map((x) => {
+              const { label, icon: Icon } = SERVICES[x.service_code]
+              return (
+                <li
+                  key={x.id}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-superficie-2 px-2.5 py-1 text-[13px] text-tinta"
+                >
+                  <Icon size={14} aria-hidden className="text-principal" />
+                  {label}
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </div>
 
       {onCheckIn && (
         <div className="mt-4">

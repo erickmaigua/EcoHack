@@ -1,6 +1,8 @@
 import { useCallback } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../offline/dexieDb';
+import { supabase } from '../services/supabaseClient';
+import { useAuth } from './useAuth';
 import {
   publishOfficialAlertAdmin,
   verifyOrSuspendShelterAdmin,
@@ -17,8 +19,25 @@ import type {
 } from '../types/domain';
 
 export function useAdmin() {
+  const { user } = useAuth();
   const currentUserMeta = useLiveQuery(() => db.app_meta.get('current_user_id'), []);
-  const currentUserId = currentUserMeta?.value ?? null;
+  const currentUserId = user?.id ?? currentUserMeta?.value ?? null;
+
+  const resolveAdminId = useCallback(async (): Promise<string> => {
+    if (currentUserId) return currentUserId;
+
+    const meta = await db.app_meta.get('current_user_id');
+    if (meta?.value) return meta.value;
+
+    const { data } = await supabase.auth.getSession();
+    const sessionUserId = data.session?.user?.id;
+    if (sessionUserId) {
+      await db.app_meta.put({ key: 'current_user_id', value: sessionUserId });
+      return sessionUserId;
+    }
+
+    throw new Error('No se pudo validar tu sesión de administrador. Vuelve a iniciar sesión.');
+  }, [currentUserId]);
 
   const auditLogs = useLiveQuery(
     async (): Promise<AuditLog[]> => db.audit_logs.orderBy('created_at').reverse().toArray(),
@@ -58,42 +77,42 @@ export function useAdmin() {
 
   const publishOfficialAlert = useCallback(
     async (data: CreateAlertInput) => {
-      if (!currentUserId) throw new Error('Sesión administrativa no encontrada.');
-      await publishOfficialAlertAdmin(currentUserId, data);
+      const adminId = await resolveAdminId();
+      await publishOfficialAlertAdmin(adminId, data);
     },
-    [currentUserId]
+    [resolveAdminId]
   );
 
   const verifyOrSuspendShelter = useCallback(
     async (shelterId: string, action: 'verify' | 'close', reason: string) => {
-      if (!currentUserId) throw new Error('Sesión administrativa no encontrada.');
-      await verifyOrSuspendShelterAdmin(currentUserId, shelterId, action, reason);
+      const adminId = await resolveAdminId();
+      await verifyOrSuspendShelterAdmin(adminId, shelterId, action, reason);
     },
-    [currentUserId]
+    [resolveAdminId]
   );
 
   const verifyOrSuspendBrigadier = useCallback(
     async (brigadierId: string, action: 'verify' | 'suspend', reason: string) => {
-      if (!currentUserId) throw new Error('Sesión administrativa no encontrada.');
-      await verifyOrSuspendBrigadierAdmin(currentUserId, brigadierId, action, reason);
+      const adminId = await resolveAdminId();
+      await verifyOrSuspendBrigadierAdmin(adminId, brigadierId, action, reason);
     },
-    [currentUserId]
+    [resolveAdminId]
   );
 
   const saveRiskZone = useCallback(
     async (data: UpsertRiskZoneInput, reason?: string) => {
-      if (!currentUserId) throw new Error('Sesión administrativa no encontrada.');
-      return upsertRiskZoneAdmin(currentUserId, data, reason);
+      const adminId = await resolveAdminId();
+      return upsertRiskZoneAdmin(adminId, data, reason);
     },
-    [currentUserId]
+    [resolveAdminId]
   );
 
   const deleteRiskZone = useCallback(
     async (zoneId: string, reason: string) => {
-      if (!currentUserId) throw new Error('Sesión administrativa no encontrada.');
-      await deleteRiskZoneAdmin(currentUserId, zoneId, reason);
+      const adminId = await resolveAdminId();
+      await deleteRiskZoneAdmin(adminId, zoneId, reason);
     },
-    [currentUserId]
+    [resolveAdminId]
   );
 
   return {

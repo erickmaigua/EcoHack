@@ -6,7 +6,72 @@ import type {
   ShelterStay,
   CreateShelterInput,
   CheckInInput,
+  UserProfile,
 } from '../types/domain';
+
+export const MIN_SHELTER_CAPACITY = 1;
+export const MAX_SHELTER_CAPACITY = 250;
+const DUPLICATE_SHELTER_RADIUS_METERS = 30;
+
+export function isWithinEcuadorBounds(lat: number, lng: number): boolean {
+  return (
+    Number.isFinite(lat) &&
+    Number.isFinite(lng) &&
+    lat >= -5.2 &&
+    lat <= 1.7 &&
+    lng >= -92.2 &&
+    lng <= -75.0
+  );
+}
+
+export function calculateDistanceMeters(
+  lat1: number,
+  lng1: number,
+  lat2: number,
+  lng2: number
+): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const R = 6371000;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) *
+      Math.cos(toRad(lat2)) *
+      Math.sin(dLng / 2) *
+      Math.sin(dLng / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return R * c;
+}
+
+/**
+ * Verificación automática de integridad para evitar cuellos de botella en emergencias:
+ * valida identidad adulta con teléfono de contacto, ubicación real en Ecuador,
+ * referencia detallada y al menos un servicio esencial declarado.
+ */
+export function evaluateShelterAutoVerification(
+  user: UserProfile,
+  input: CreateShelterInput
+): boolean {
+  const hasPhone = Boolean(user.phone && user.phone.replace(/\D/g, '').length >= 7);
+  const hasDetailedReference = input.address_reference.trim().length >= 8;
+  const hasRealisticCapacity =
+    Number.isInteger(input.total_capacity) &&
+    input.total_capacity >= MIN_SHELTER_CAPACITY &&
+    input.total_capacity <= MAX_SHELTER_CAPACITY;
+  const hasEssentialService =
+    input.services.length >= 1 || user.brigadier_certified || user.role === 'admin';
+
+  return (
+    user.is_adult &&
+    input.is_owner_or_authorized &&
+    isWithinEcuadorBounds(input.lat, input.lng) &&
+    hasPhone &&
+    hasDetailedReference &&
+    hasRealisticCapacity &&
+    hasEssentialService
+  );
+}
 
 export async function createShelterOfflineFirst(
   userId: string,
@@ -19,20 +84,34 @@ export async function createShelterOfflineFirst(
   if (!input.is_owner_or_authorized) {
     throw new Error('Debes aceptar la declaración jurada de propiedad o autorización.');
   }
-  if (input.total_capacity <= 0) {
-    throw new Error('La capacidad máxima debe ser mayor a 0.');
-  }
   if (
-    !Number.isFinite(input.lat) ||
-    !Number.isFinite(input.lng) ||
-    input.lat < -90 ||
-    input.lat > 90 ||
-    input.lng < -180 ||
-    input.lng > 180
+    !Number.isInteger(input.total_capacity) ||
+    input.total_capacity < MIN_SHELTER_CAPACITY ||
+    input.total_capacity > MAX_SHELTER_CAPACITY
   ) {
-    throw new Error('Debes indicar coordenadas geográficas válidas para el inmueble.');
+    throw new Error(
+      `La capacidad debe estar entre ${MIN_SHELTER_CAPACITY} y ${MAX_SHELTER_CAPACITY} personas para garantizar una gestión segura.`
+    );
+  }
+  if (!isWithinEcuadorBounds(input.lat, input.lng)) {
+    throw new Error('Las coordenadas del inmueble deben ubicarse dentro de Ecuador.');
   }
 
+  const existingShelters = await db.shelters.toArray();
+  const duplicate = existingShelters.find(
+    (s) =>
+      s.status !== 'closed' &&
+      s.user_id !== userId &&
+      calculateDistanceMeters(s.lat, s.lng, input.lat, input.lng) <
+        DUPLICATE_SHELTER_RADIUS_METERS
+  );
+  if (duplicate) {
+    throw new Error(
+      'Ya existe un albergue activo registrado en esta misma ubicación por otro responsable.'
+    );
+  }
+
+  const autoVerified = evaluateShelterAutoVerification(user, input);
   const shelterId = crypto.randomUUID();
   const now = new Date().toISOString();
 
@@ -46,7 +125,7 @@ export async function createShelterOfflineFirst(
     total_capacity: input.total_capacity,
     occupied_spots: 0,
     is_owner_or_authorized: true,
-    is_verified: false,
+    is_verified: autoVerified,
     status: 'open',
     updated_at: now,
   };

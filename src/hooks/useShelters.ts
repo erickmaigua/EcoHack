@@ -1,6 +1,8 @@
 import { useCallback, useMemo } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../offline/dexieDb';
+import { supabase } from '../services/supabaseClient';
+import { useAuth } from './useAuth';
 import {
   createShelterOfflineFirst,
   updateShelterOccupiedSpotsOfflineFirst,
@@ -8,6 +10,7 @@ import {
   checkOutFromShelterOfflineFirst,
 } from '../services/shelterService';
 import type {
+  Shelter,
   ShelterWithServices,
   ShelterStay,
   CreateShelterInput,
@@ -15,8 +18,25 @@ import type {
 } from '../types/domain';
 
 export function useShelters() {
+  const { user } = useAuth();
   const currentUserMeta = useLiveQuery(() => db.app_meta.get('current_user_id'), []);
-  const currentUserId = currentUserMeta?.value ?? null;
+  const currentUserId = user?.id ?? currentUserMeta?.value ?? null;
+
+  const resolveUserId = useCallback(async (): Promise<string> => {
+    if (currentUserId) return currentUserId;
+
+    const meta = await db.app_meta.get('current_user_id');
+    if (meta?.value) return meta.value;
+
+    const { data } = await supabase.auth.getSession();
+    const sessionUserId = data.session?.user?.id;
+    if (sessionUserId) {
+      await db.app_meta.put({ key: 'current_user_id', value: sessionUserId });
+      return sessionUserId;
+    }
+
+    throw new Error('Debes iniciar sesión primero.');
+  }, [currentUserId]);
 
   const shelters = useLiveQuery(
     async (): Promise<ShelterWithServices[]> => {
@@ -56,11 +76,11 @@ export function useShelters() {
   );
 
   const registerShelter = useCallback(
-    async (data: CreateShelterInput) => {
-      if (!currentUserId) throw new Error('Debes iniciar sesión primero.');
-      await createShelterOfflineFirst(currentUserId, data);
+    async (data: CreateShelterInput): Promise<Shelter> => {
+      const uid = await resolveUserId();
+      return createShelterOfflineFirst(uid, data);
     },
-    [currentUserId]
+    [resolveUserId]
   );
 
   const updateOccupiedSpots = useCallback(async (shelterId: string, newCount: number) => {
@@ -69,10 +89,10 @@ export function useShelters() {
 
   const checkInToShelter = useCallback(
     async (data: CheckInInput) => {
-      if (!currentUserId) throw new Error('Debes iniciar sesión primero.');
-      await checkInToShelterOfflineFirst(currentUserId, data);
+      const uid = await resolveUserId();
+      await checkInToShelterOfflineFirst(uid, data);
     },
-    [currentUserId]
+    [resolveUserId]
   );
 
   const checkOutFromShelter = useCallback(async (stayId: string) => {
