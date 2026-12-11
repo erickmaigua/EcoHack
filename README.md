@@ -98,3 +98,6 @@ Para reducir el auto-reporte, no se puntúa una misión cuya alerta haya creado 
 
 La progresión visible propuesta se basa en evidencia: “Voluntario Activo” al certificar el rol brigadista, “Rescatista” al registrar una primera misión válida, “Anfitrión Destacado” al registrar un albergue o estadía que genere puntos y “Referente Comunitario Minga” al completar ambos recorridos. El equipo debe validar esta regla antes de presentarla como reconocimiento oficial. El certificado HTML se puede imprimir o guardar como PDF; su código tiene una página pública de verificación y emitirlo requiere consentimiento para mostrar nombre, nivel y puntaje. Los canjes con comercios aliados siguen pendientes de registrar aliados, beneficios y condiciones aprobadas; no se muestran premios ficticios. Los aportes anteriores a la migración no se acreditan retroactivamente.
 
+
+
+La sección de Impacto comunitario conserva en este dispositivo una copia de solo lectura del puntaje, nivel, historial reciente y último certificado, e indica cuándo se sincronizó. La copia ayuda a consultar el progreso sin conexión, pero no acredita puntos: Supabase sigue siendo la fuente oficial. Las salidas hechas sin conexión aparecen para confirmar después de sincronizarse; para confirmar el resultado de una estadía sí se necesita conexión.
