@@ -1,0 +1,154 @@
+/* Sistema de diseño de Idirion: manglar, guadúa y niebla.
+   Tema de día por defecto; la clase .apagon en <html> activa el modo apagón. */
+@import 'tailwindcss';
+@import '@fontsource-variable/archivo/wdth.css';
+@import '@fontsource/atkinson-hyperlegible-next/400.css';
+@import '@fontsource/atkinson-hyperlegible-next/700.css';
+
+:root {
+  --fondo: #eaf1ee;
+  --superficie: #ffffff;
+  --superficie-2: #f3f7f5;
+  --tinta: #10231f;
+  --tinta-suave: #4b615c;
+  --linea: #d3dfda;
+  --cabecera: #0f3b34;
+  --on-cabecera: #eaf1ee;
+  --cabecera-pildora: #1a5148;
+  --principal: #0f3b34;
+  --on-principal: #ffffff;
+  --senal-texto: #b4232f;
+  --ok-fondo: #ddf0e4;
+  --ok-tinta: #14532d;
+  --oficial-fondo: #dcebf4;
+  --oficial-tinta: #174a66;
+  --brig-fondo: #fce3d3;
+  --brig-tinta: #7a2e06;
+  --aviso-tinta: #f2d58c;
+  color-scheme: light;
+}
+
+.apagon {
+  --fondo: #062520;
+  --superficie: #0c302a;
+  --superficie-2: #134039;
+  --tinta: #e3efea;
+  --tinta-suave: #9db8b0;
+  --linea: #1c4a42;
+  --cabecera: #0c302a;
+  --on-cabecera: #e3efea;
+  --cabecera-pildora: #134039;
+  --principal: #f2b134;
+  --on-principal: #0f3b34;
+  --senal-texto: #ff8a93;
+  --ok-fondo: #143d2a;
+  --ok-tinta: #9be3b5;
+  --oficial-fondo: #12324a;
+  --oficial-tinta: #9ccbea;
+  --brig-fondo: #3a2010;
+  --brig-tinta: #f7b38a;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-fondo: var(--fondo);
+  --color-superficie: var(--superficie);
+  --color-superficie-2: var(--superficie-2);
+  --color-tinta: var(--tinta);
+  --color-tinta-suave: var(--tinta-suave);
+  --color-linea: var(--linea);
+  --color-cabecera: var(--cabecera);
+  --color-on-cabecera: var(--on-cabecera);
+  --color-cabecera-pildora: var(--cabecera-pildora);
+  --color-principal: var(--principal);
+  --color-on-principal: var(--on-principal);
+  --color-senal-texto: var(--senal-texto);
+  --color-ok-fondo: var(--ok-fondo);
+  --color-ok-tinta: var(--ok-tinta);
+  --color-oficial-fondo: var(--oficial-fondo);
+  --color-oficial-tinta: var(--oficial-tinta);
+  --color-brig-fondo: var(--brig-fondo);
+  --color-brig-tinta: var(--brig-tinta);
+  --color-aviso-tinta: var(--aviso-tinta);
+}
+
+@theme {
+  --color-manglar: #0f3b34;
+  --color-guadua: #f2b134;
+  --color-crecida: #24739a;
+  --color-senal: #d92d3a;
+  --color-chaleco: #ee6a1f;
+  --color-sev-1: #f2b134;
+  --color-sev-2: #ee6a1f;
+  --color-sev-3: #d92d3a;
+
+  --font-display: 'Archivo Variable', system-ui, sans-serif;
+  --font-sans: 'Atkinson Hyperlegible Next', system-ui, sans-serif;
+
+  --radius-control: 12px;
+  --radius-card: 16px;
+  --radius-sheet: 20px;
+}
+
+@utility display {
+  font-family: var(--font-display);
+  font-stretch: 125%;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+  line-height: 1.05;
+}
+
+@utility display-tight {
+  font-family: var(--font-display);
+  font-stretch: 112%;
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-fondo text-tinta font-sans antialiased;
+    font-size: 17px;
+    line-height: 1.5;
+  }
+  button,
+  [role='button'],
+  label[for],
+  summary {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-crecida);
+    outline-offset: 2px;
+  }
+  .apagon :focus-visible {
+    outline-color: var(--color-guadua);
+  }
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+  }
+  dialog::backdrop {
+    background: rgb(6 37 32 / 0.55);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sube {
+    animation: sube 220ms ease-out;
+  }
+  @keyframes sube {
+    from {
+      transform: translateY(24px);
+      opacity: 0;
+    }
+    to {
+      transform: none;
+      opacity: 1;
+    }
+  }
+}
