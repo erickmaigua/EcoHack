@@ -209,3 +209,4 @@ grant execute on function public.verify_community_certificate(uuid) to anon, aut
 
 commit;
 
+
