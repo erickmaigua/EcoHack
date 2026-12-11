@@ -65,7 +65,20 @@ export function loadLastKnownLocation(): StoredLocation | null {
   }
 }
 
-/** Lee la posición GPS y respalda la última ubicación conocida en almacenamiento local para cálculo offline de distancias. */
+function formatGeolocationError(err: GeolocationPositionError): string {
+  switch (err.code) {
+    case err.PERMISSION_DENIED:
+      return 'Permiso de ubicación denegado. Actívalo en el navegador o teléfono.'
+    case err.POSITION_UNAVAILABLE:
+      return 'No se pudo determinar tu posición GPS. Revisa que la ubicación esté encendida.'
+    case err.TIMEOUT:
+      return 'El GPS tardó demasiado en responder. Intenta de nuevo.'
+    default:
+      return 'No se pudo obtener tu ubicación actual.'
+  }
+}
+
+/** Lee la posición GPS real del dispositivo y respalda la última ubicación conocida en almacenamiento local. */
 export function useLocation(auto = true) {
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(() => {
     const cached = loadLastKnownLocation()
@@ -75,40 +88,65 @@ export function useLocation(auto = true) {
     loadLastKnownLocation() ? 'cached' : 'fallback',
   )
   const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [attempt, setAttempt] = useState(0)
 
   const locate = useCallback(() => {
+    setAttempt((n) => n + 1)
+
     if (!('geolocation' in navigator)) {
+      setError('Este navegador o dispositivo no soporta geolocalización GPS.')
       const cached = loadLastKnownLocation()
       if (cached) {
         setCoords({ lat: cached.lat, lng: cached.lng })
         setSource('cached')
       } else {
-        setCoords(FALLBACK_LOCATION)
+        setCoords(null)
         setSource('fallback')
       }
       return
     }
+
     setLoading(true)
+    setError(null)
+
+    const onSuccess = (p: GeolocationPosition) => {
+      const fresh = { lat: p.coords.latitude, lng: p.coords.longitude }
+      saveLastKnownLocation(fresh)
+      setCoords(fresh)
+      setSource('gps')
+      setError(null)
+      setLoading(false)
+    }
+
+    const onFinalError = (err: GeolocationPositionError) => {
+      setError(formatGeolocationError(err))
+      const cached = loadLastKnownLocation()
+      if (cached) {
+        setCoords({ lat: cached.lat, lng: cached.lng })
+        setSource('cached')
+      } else {
+        setCoords(null)
+        setSource('fallback')
+      }
+      setLoading(false)
+    }
+
+    // Intenta primero con alta precisión (GPS real, sin caché vieja) y si falla hace respaldo rápido
     navigator.geolocation.getCurrentPosition(
-      (p) => {
-        const fresh = { lat: p.coords.latitude, lng: p.coords.longitude }
-        saveLastKnownLocation(fresh)
-        setCoords(fresh)
-        setSource('gps')
-        setLoading(false)
-      },
-      () => {
-        const cached = loadLastKnownLocation()
-        if (cached) {
-          setCoords({ lat: cached.lat, lng: cached.lng })
-          setSource('cached')
-        } else {
-          setCoords((c) => c ?? FALLBACK_LOCATION)
-          setSource('fallback')
+      onSuccess,
+      (err) => {
+        if (err.code === err.PERMISSION_DENIED) {
+          onFinalError(err)
+          return
         }
-        setLoading(false)
+        navigator.geolocation.getCurrentPosition(onSuccess, onFinalError, {
+          enableHighAccuracy: false,
+          timeout: 8000,
+          maximumAge: 30000,
+        })
       },
-      { enableHighAccuracy: false, timeout: 10000, maximumAge: 120000 },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 },
     )
   }, [])
 
@@ -117,10 +155,15 @@ export function useLocation(auto = true) {
   }, [auto, locate])
 
   return {
+    /** Coordenadas reales del GPS o última conocida; es null si todavía no hay ubicación real. */
+    deviceCoords: coords,
+    /** Coordenadas con respaldo de ciudad para calcular distancias cuando aún no hay GPS. */
     coords: coords ?? FALLBACK_LOCATION,
     approx: source !== 'gps',
     source,
     loading,
+    error,
+    attempt,
     locate,
   }
 }

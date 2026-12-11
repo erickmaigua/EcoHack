@@ -1,8 +1,9 @@
 /// <reference types="vite/client" />
-import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import type { ShelterWithServices, Alert, RiskZone } from '../types/domain';
+import { LocateFixed } from 'lucide-react';
+import { useEffect, useRef } from 'react';
+import type { Alert, RiskZone, ShelterWithServices } from '../types/domain';
 import type { Coordinates } from './gpsValidator';
 
 export interface MapPin {
@@ -17,7 +18,10 @@ interface OfflineMapProps {
   shelters?: ShelterWithServices[];
   alerts?: Alert[];
   riskZones?: RiskZone[];
+  /** Ubicación real del usuario (GPS o última conocida). Si es null, no se muestra pin falso. */
   userLocation: Coordinates | null;
+  onLocateUser?: () => void;
+  locatingUser?: boolean;
   onSelectPin?: (pin: MapPin) => void;
   pickedLocation?: Coordinates | null;
   onPickLocation?: (coords: Coordinates) => void;
@@ -25,12 +29,15 @@ interface OfflineMapProps {
 }
 
 const DEFAULT_CENTER: [number, number] = [-0.2532, -79.1754];
+const USER_FOCUS_ZOOM = 16;
 
 export function OfflineMap({
   shelters = [],
   alerts = [],
   riskZones = [],
   userLocation,
+  onLocateUser,
+  locatingUser = false,
   onSelectPin,
   pickedLocation,
   onPickLocation,
@@ -39,6 +46,8 @@ export function OfflineMap({
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
   const dynamicLayerRef = useRef<L.LayerGroup | null>(null);
+  const hasAutoCenteredRef = useRef(false);
+  const pendingRecenterRef = useRef(false);
   const onPickRef = useRef(onPickLocation);
   onPickRef.current = onPickLocation;
 
@@ -55,9 +64,13 @@ export function OfflineMap({
         ? [userLocation.lat, userLocation.lng]
         : DEFAULT_CENTER;
 
+    if (userLocation && !pickedLocation) {
+      hasAutoCenteredRef.current = true;
+    }
+
     const map = L.map(mapContainerRef.current, {
       center: initialCenter,
-      zoom: 14,
+      zoom: userLocation || pickedLocation ? USER_FOCUS_ZOOM : 14,
       zoomControl: false,
     });
 
@@ -82,6 +95,26 @@ export function OfflineMap({
       mapInstanceRef.current = null;
     };
   }, []);
+
+  // Centra y acerca automáticamente en cuanto el GPS real entrega la posición o al pulsar "Dónde estoy"
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map || !userLocation) return;
+
+    if (pendingRecenterRef.current) {
+      map.flyTo([userLocation.lat, userLocation.lng], Math.max(map.getZoom(), USER_FOCUS_ZOOM), {
+        duration: 0.6,
+      });
+      pendingRecenterRef.current = false;
+      hasAutoCenteredRef.current = true;
+      return;
+    }
+
+    if (!hasAutoCenteredRef.current && !pickedLocation) {
+      map.flyTo([userLocation.lat, userLocation.lng], USER_FOCUS_ZOOM, { duration: 0.6 });
+      hasAutoCenteredRef.current = true;
+    }
+  }, [userLocation, pickedLocation]);
 
   useEffect(() => {
     const map = mapInstanceRef.current;
@@ -174,13 +207,13 @@ export function OfflineMap({
 
     if (userLocation) {
       L.circleMarker([userLocation.lat, userLocation.lng], {
-        radius: 7,
+        radius: 8,
         color: '#ffffff',
-        weight: 2,
-        fillColor: '#3b82f6',
+        weight: 2.5,
+        fillColor: '#2563eb',
         fillOpacity: 1,
       })
-        .bindTooltip('Tu ubicación')
+        .bindTooltip('Tu ubicación actual')
         .addTo(layerGroup);
     }
 
@@ -197,7 +230,36 @@ export function OfflineMap({
     }
   }, [shelters, alerts, riskZones, userLocation, pickedLocation, onSelectPin]);
 
-  return <div ref={mapContainerRef} className={className} />;
+  const handleWhereAmI = () => {
+    const map = mapInstanceRef.current;
+    if (map && userLocation) {
+      map.flyTo([userLocation.lat, userLocation.lng], Math.max(map.getZoom(), USER_FOCUS_ZOOM), {
+        duration: 0.6,
+      });
+    }
+    if (onLocateUser) {
+      pendingRecenterRef.current = true;
+      onLocateUser();
+    }
+  };
+
+  return (
+    <div className="relative h-full w-full">
+      <div ref={mapContainerRef} className={className} />
+      {(userLocation || onLocateUser) && (
+        <button
+          type="button"
+          onClick={handleWhereAmI}
+          disabled={locatingUser}
+          aria-label="Centrar el mapa en mi ubicación actual"
+          className="absolute top-3 right-3 z-[500] inline-flex min-h-11 items-center gap-2 rounded-full bg-superficie px-3.5 py-2 text-[14px] font-bold text-tinta shadow-md ring-1 ring-linea hover:bg-superficie-2 disabled:opacity-70"
+        >
+          <LocateFixed size={18} aria-hidden className="text-principal" />
+          <span>{locatingUser ? 'Ubicando…' : 'Dónde estoy'}</span>
+        </button>
+      )}
+    </div>
+  );
 }
 
 export default OfflineMap;
