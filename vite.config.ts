@@ -11,9 +11,9 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.ico', 'apple-touch-icon.png'],
       manifest: {
-        name: 'EcoHack - Red Comunitaria de Emergencias',
-        short_name: 'EcoHack',
-        description: 'PWA Offline-First para gestión de albergues, alertas y brigadistas en Ecuador',
+        name: 'Idirion - Red Comunitaria de Emergencias',
+        short_name: 'Idirion',
+        description: 'PWA para gestión comunitaria de albergues, alertas y brigadistas en Ecuador',
         theme_color: '#000000',
         background_color: '#000000',
         display: 'standalone',
