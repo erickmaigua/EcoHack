@@ -2,6 +2,7 @@ import { HardHat, House, Lock, LogOut, Mail, Moon, Phone, Plus } from 'lucide-re
 import { useState } from 'react'
 import { useApagon, type ApagonMode } from '../components/ApagonProvider'
 import BrigadierActivationModal from '../components/BrigadierActivationModal'
+import CommunityImpact from '../components/CommunityImpact'
 import PageHeader from '../components/PageHeader'
 import RoleBadges from '../components/RoleBadges'
 import ShelterCard from '../components/ShelterCard'
@@ -104,6 +105,8 @@ export default function ProfilePage() {
             </div>
           ) : locked}
         </section>
+
+        <CommunityImpact userId={user.id} isCertified={user.brigadier_certified} shelters={myShelters} />
 
         <section className={section} aria-labelledby="h-apagon">
           <h2 id="h-apagon" className={`${h2} flex items-center gap-2`}><Moon size={18} aria-hidden />Modo apagón</h2>
