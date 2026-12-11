@@ -44,7 +44,7 @@ export default function ShelterCard({ shelter: s, distance, onUpdateSpots, onChe
       {verified && (
         <div className="mb-2.5 flex items-center gap-1.5 rounded-control bg-superficie-2 px-2.5 py-1 text-[13px] font-bold text-principal">
           <ShieldCheck size={16} aria-hidden className="shrink-0" />
-          <span>Albergue oficial / verificado</span>
+          <span>Verificado</span>
         </div>
       )}
 
@@ -58,7 +58,7 @@ export default function ShelterCard({ shelter: s, distance, onUpdateSpots, onChe
         </div>
         <div className="ml-auto flex flex-col items-end gap-1">
           <Tag tone={STATUS[s.status].tone}>{STATUS[s.status].label}</Tag>
-          {!verified && <Tag tone="neutral">Comunitario</Tag>}
+          {!verified && <Tag tone="neutral">No verificado</Tag>}
         </div>
       </div>
 

@@ -2,11 +2,17 @@ import { LocateFixed, Map as MapIcon, MapPin } from 'lucide-react'
 import { useState } from 'react'
 import { useAdmin } from '../hooks/useAdmin'
 import { useAlerts } from '../hooks/useAlerts'
-import type { Coordinates } from '../map/gpsValidator'
 import OfflineMap from '../map/OfflineMap'
 import type { AlertCategory, Severity } from '../types/domain'
 import { CATEGORIES, SEVERITY } from './labels'
 import Modal from './Modal'
+import {
+  createInitialLocationPickerState,
+  pickMapLocation,
+  resolveEffectiveCoordinates,
+  switchLocationMode,
+  validateLocationSelection,
+} from './sosLocationPicker'
 import { Button, Field, inputCls } from './ui'
 import { useLocation } from './useLocation'
 
@@ -25,24 +31,26 @@ export default function AlertModal({ open, onClose, onDone, official }: Props) {
   const { createAlert } = useAlerts()
   const { publishOfficialAlert } = useAdmin()
   const { coords, source, loading, locate } = useLocation(open)
-  const [locationMode, setLocationMode] = useState<'gps' | 'map'>('gps')
-  const [pickedCoords, setPickedCoords] = useState<Coordinates | null>(null)
+  const [locationState, setLocationState] = useState(createInitialLocationPickerState)
   const [category, setCategory] = useState<AlertCategory | null>(null)
   const [severity, setSeverity] = useState<Severity | null>(null)
   const [message, setMessage] = useState('')
   const [errors, setErrors] = useState<{ category?: string; severity?: string; message?: string; location?: string }>({})
   const [busy, setBusy] = useState(false)
 
-  const effectiveCoords = locationMode === 'map' && pickedCoords ? pickedCoords : coords
-
   const submit = async () => {
     const e: typeof errors = {}
     if (!category) e.category = 'Elige qué está pasando.'
     if (!severity) e.severity = 'Elige qué tan grave es.'
     if (message.trim().length < 5) e.message = 'Describe en pocas palabras qué ves.'
-    if (locationMode === 'map' && !pickedCoords) e.location = 'Toca el punto exacto de la emergencia en el mapa.'
+    const locationError = validateLocationSelection(locationState)
+    if (locationError) e.location = locationError
     setErrors(e)
     if (Object.keys(e).length) return
+
+    const effectiveCoords = resolveEffectiveCoordinates(locationState, coords)
+    if (!effectiveCoords) return
+
     setBusy(true)
     try {
       const data = {
@@ -57,8 +65,7 @@ export default function AlertModal({ open, onClose, onDone, official }: Props) {
       setCategory(null)
       setSeverity(null)
       setMessage('')
-      setPickedCoords(null)
-      setLocationMode('gps')
+      setLocationState(createInitialLocationPickerState())
       onClose()
     } finally {
       setBusy(false)
@@ -68,9 +75,9 @@ export default function AlertModal({ open, onClose, onDone, official }: Props) {
   const left = MAX - message.length
 
   const locationStatusText = () => {
-    if (locationMode === 'map') {
-      return pickedCoords
-        ? `Punto marcado: ${pickedCoords.lat.toFixed(4)}, ${pickedCoords.lng.toFixed(4)}`
+    if (locationState.mode === 'map') {
+      return locationState.pickedCoords
+        ? `Punto marcado: ${locationState.pickedCoords.lat.toFixed(4)}, ${locationState.pickedCoords.lng.toFixed(4)}`
         : 'Toca en el mapa el lugar exacto donde se necesita ayuda'
     }
     if (loading) return 'Buscando tu ubicación GPS…'
@@ -85,7 +92,13 @@ export default function AlertModal({ open, onClose, onDone, official }: Props) {
       onClose={onClose}
       title={official ? 'Emitir alerta oficial' : 'Pedir ayuda'}
       footer={
-        <Button variant={official ? 'oficial' : 'sos'} className="w-full" onClick={submit} busy={busy}>
+        <Button
+          variant={official ? 'oficial' : 'sos'}
+          className="w-full"
+          onClick={submit}
+          busy={busy}
+          disabled={locationState.mode === 'map' && !locationState.pickedCoords}
+        >
           {official ? 'Publicar alerta oficial' : 'Enviar SOS'}
         </Button>
       }
@@ -136,9 +149,12 @@ export default function AlertModal({ open, onClose, onDone, official }: Props) {
             <button
               type="button"
               role="radio"
-              aria-checked={locationMode === 'gps'}
-              onClick={() => setLocationMode('gps')}
-              className={`flex min-h-11 items-center justify-center gap-2 rounded-control border-2 bg-superficie px-3 text-[14px] ${locationMode === 'gps' ? 'border-principal font-bold text-tinta' : 'border-linea text-tinta-suave'}`}
+              aria-checked={locationState.mode === 'gps'}
+              onClick={() => {
+                setLocationState((prev) => switchLocationMode(prev, 'gps'))
+                setErrors((prev) => ({ ...prev, location: undefined }))
+              }}
+              className={`flex min-h-11 items-center justify-center gap-2 rounded-control border-2 bg-superficie px-3 text-[14px] ${locationState.mode === 'gps' ? 'border-principal font-bold text-tinta' : 'border-linea text-tinta-suave'}`}
             >
               <LocateFixed size={17} aria-hidden className="text-principal" />
               Usar mi GPS
@@ -146,25 +162,25 @@ export default function AlertModal({ open, onClose, onDone, official }: Props) {
             <button
               type="button"
               role="radio"
-              aria-checked={locationMode === 'map'}
+              aria-checked={locationState.mode === 'map'}
               onClick={() => {
-                setLocationMode('map')
-                if (!pickedCoords) setPickedCoords(coords)
+                setLocationState((prev) => switchLocationMode(prev, 'map'))
+                setErrors((prev) => ({ ...prev, location: undefined }))
               }}
-              className={`flex min-h-11 items-center justify-center gap-2 rounded-control border-2 bg-superficie px-3 text-[14px] ${locationMode === 'map' ? 'border-principal font-bold text-tinta' : 'border-linea text-tinta-suave'}`}
+              className={`flex min-h-11 items-center justify-center gap-2 rounded-control border-2 bg-superficie px-3 text-[14px] ${locationState.mode === 'map' ? 'border-principal font-bold text-tinta' : 'border-linea text-tinta-suave'}`}
             >
               <MapIcon size={17} aria-hidden className="text-principal" />
               Elegir en mapa
             </button>
           </div>
 
-          {locationMode === 'map' && (
+          {locationState.mode === 'map' && (
             <div className="overflow-hidden rounded-card border border-linea">
               <OfflineMap
                 userLocation={coords}
-                pickedLocation={pickedCoords}
+                pickedLocation={locationState.pickedCoords}
                 onPickLocation={(c) => {
-                  setPickedCoords(c)
+                  setLocationState((prev) => pickMapLocation(prev, c))
                   setErrors((prev) => ({ ...prev, location: undefined }))
                 }}
                 className="h-52 w-full bg-slate-900 z-0"
@@ -175,7 +191,7 @@ export default function AlertModal({ open, onClose, onDone, official }: Props) {
           <div className="flex items-center gap-3 rounded-card bg-superficie p-3.5">
             <MapPin size={20} className="shrink-0 text-principal" aria-hidden />
             <p className="min-w-0 flex-1 text-[14px]">{locationStatusText()}</p>
-            {locationMode === 'gps' && (
+            {locationState.mode === 'gps' && (
               <button
                 type="button"
                 onClick={locate}
