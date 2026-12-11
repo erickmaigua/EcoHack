@@ -1,4 +1,4 @@
-import { BadgeCheck, Ban, Megaphone, Pencil, Plus, Trash2 } from 'lucide-react'
+import { BadgeCheck, Ban, Info, Megaphone, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import AlertModal from '../components/AlertModal'
@@ -79,12 +79,18 @@ export default function AdminPage() {
   if (loading || !user) return null
   if (user.role !== 'admin') return <Navigate to="/" replace />
 
-  const review = shelters.filter((s) => s.status !== 'closed').sort((a, b) => Number(a.is_verified) - Number(b.is_verified))
-  const sortedBrigadiers = [...brigadiers].sort((a, b) => Number(a.brigadier_certified) - Number(b.brigadier_certified))
+  const review = shelters
+    .filter((s) => s.status !== 'closed')
+    .sort((a, b) => Number(a.is_verified) - Number(b.is_verified))
+  const sortedBrigadiers = [...brigadiers].sort(
+    (a, b) => Number(a.brigadier_certified) - Number(b.brigadier_certified)
+  )
 
   const act = async (id: string, action: 'verify' | 'close') => {
     const reason = (reasons[id] ?? '').trim()
-    if (reason.length < 4) return setErrors((e) => ({ ...e, [id]: 'Escribe el motivo; queda en la bitácora.' }))
+    if (reason.length < 4) {
+      return setErrors((e) => ({ ...e, [id]: 'Escribe el motivo (mínimo 4 caracteres); queda en la bitácora.' }))
+    }
     setErrors((e) => ({ ...e, [id]: '' }))
     setBusy(id + action)
     try {
@@ -92,7 +98,10 @@ export default function AdminPage() {
       setReasons((r) => ({ ...r, [id]: '' }))
       toast(action === 'verify' ? 'Albergue verificado' : 'Albergue cerrado')
     } catch (err) {
-      setErrors((e) => ({ ...e, [id]: err instanceof Error ? err.message : 'No se pudo actualizar el albergue.' }))
+      setErrors((e) => ({
+        ...e,
+        [id]: err instanceof Error ? err.message : 'No se pudo actualizar el albergue.',
+      }))
     } finally {
       setBusy(null)
     }
@@ -101,7 +110,9 @@ export default function AdminPage() {
   const actBrigadier = async (id: string, action: 'verify' | 'suspend') => {
     const key = `b-${id}`
     const reason = (reasons[key] ?? '').trim()
-    if (reason.length < 4) return setErrors((e) => ({ ...e, [key]: 'Escribe el motivo; queda en la bitácora.' }))
+    if (reason.length < 4) {
+      return setErrors((e) => ({ ...e, [key]: 'Escribe el motivo (mínimo 4 caracteres); queda en la bitácora.' }))
+    }
     setErrors((e) => ({ ...e, [key]: '' }))
     setBusy(key + action)
     try {
@@ -109,7 +120,10 @@ export default function AdminPage() {
       setReasons((r) => ({ ...r, [key]: '' }))
       toast(action === 'verify' ? 'Brigadista reactivado' : 'Brigadista suspendido')
     } catch (err) {
-      setErrors((e) => ({ ...e, [key]: err instanceof Error ? err.message : 'No se pudo actualizar el brigadista.' }))
+      setErrors((e) => ({
+        ...e,
+        [key]: err instanceof Error ? err.message : 'No se pudo actualizar el brigadista.',
+      }))
     } finally {
       setBusy(null)
     }
@@ -139,7 +153,12 @@ export default function AdminPage() {
   }
 
   const submitZone = async () => {
-    if (!zoneForm.zone_name.trim() || !zoneForm.canton.trim() || !zoneForm.province.trim() || !zoneForm.hazard_type.trim()) {
+    if (
+      !zoneForm.zone_name.trim() ||
+      !zoneForm.canton.trim() ||
+      !zoneForm.province.trim() ||
+      !zoneForm.hazard_type.trim()
+    ) {
       return setZoneError('Completa provincia, cantón, nombre de zona y tipo de amenaza.')
     }
     const latEmpty = zoneForm.lat.trim() === ''
@@ -164,12 +183,16 @@ export default function AdminPage() {
         return setZoneError('El polígono GeoJSON no tiene un formato JSON válido.')
       }
       if (!isValidGeoJsonGeometry(parsedPolygon)) {
-        return setZoneError('El GeoJSON debe ser un Polygon, MultiPolygon o Feature válido con anillos cerrados [lng, lat].')
+        return setZoneError(
+          'El GeoJSON debe ser un Polygon, MultiPolygon o Feature válido con anillos cerrados [lng, lat].'
+        )
       }
     }
 
     if (parsedPolygon === null && (latNum === null || lngNum === null)) {
-      return setZoneError('Debes ingresar coordenadas (latitud y longitud) para ubicar el marcador o un polígono GeoJSON oficial.')
+      return setZoneError(
+        'Debes ingresar coordenadas (latitud y longitud) para ubicar el marcador o un polígono GeoJSON oficial.'
+      )
     }
 
     setZoneError('')
@@ -202,7 +225,9 @@ export default function AdminPage() {
   const confirmDeleteZone = async (zoneId: string) => {
     const key = `z-${zoneId}`
     const reason = (reasons[key] ?? '').trim()
-    if (reason.length < 4) return setErrors((e) => ({ ...e, [key]: 'Escribe el motivo; queda en la bitácora.' }))
+    if (reason.length < 4) {
+      return setErrors((e) => ({ ...e, [key]: 'Escribe el motivo; queda en la bitácora.' }))
+    }
     setErrors((e) => ({ ...e, [key]: '' }))
     setBusy(key)
     try {
@@ -211,7 +236,10 @@ export default function AdminPage() {
       setDeletingZoneId(null)
       toast('Zona de riesgo eliminada')
     } catch (err) {
-      setErrors((e) => ({ ...e, [key]: err instanceof Error ? err.message : 'No se pudo eliminar la zona.' }))
+      setErrors((e) => ({
+        ...e,
+        [key]: err instanceof Error ? err.message : 'No se pudo eliminar la zona.',
+      }))
     } finally {
       setBusy(null)
     }
@@ -226,39 +254,90 @@ export default function AdminPage() {
 
   return (
     <div className="pb-28 lg:pb-10">
-      <PageHeader title="Administración" aside={<Button variant="oficial" icon={Megaphone} onClick={() => setOfficial(true)} className="hidden sm:inline-flex">Emitir alerta oficial</Button>}>
-        <Button variant="oficial" icon={Megaphone} onClick={() => setOfficial(true)} className="w-full sm:hidden">Emitir alerta oficial</Button>
+      <PageHeader
+        title="Administración"
+        aside={
+          <Button variant="oficial" icon={Megaphone} onClick={() => setOfficial(true)} className="hidden sm:inline-flex">
+            Emitir alerta oficial
+          </Button>
+        }
+      >
+        <Button variant="oficial" icon={Megaphone} onClick={() => setOfficial(true)} className="w-full sm:hidden">
+          Emitir alerta oficial
+        </Button>
       </PageHeader>
+
+      <div className="mx-auto max-w-6xl px-4 pt-4 lg:px-6 lg:pt-6">
+        <div className="flex items-start gap-3 rounded-card border border-principal/30 bg-superficie p-4 text-[14px] text-tinta-suave">
+          <Info size={20} className="mt-0.5 shrink-0 text-principal" aria-hidden />
+          <div className="space-y-1">
+            <p className="font-bold text-tinta">¿Qué debes hacer en este panel?</p>
+            <p>
+              Los albergues con datos completos y ubicación válida se verifican automáticamente para no frenar la ayuda. Usa este panel para <strong className="text-tinta">auditar registros incompletos, cerrar espacios falsos o inseguros</strong>, gestionar brigadistas, actualizar zonas de riesgo y emitir alertas oficiales. Toda acción exige un motivo que queda grabado en la bitácora.
+            </p>
+          </div>
+        </div>
+      </div>
 
       <div className="mx-auto grid max-w-6xl gap-6 p-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:p-6">
         <div className="flex flex-col gap-6">
           <section className="flex flex-col gap-3" aria-labelledby="h-rev">
-            <h2 id="h-rev" className="display-tight text-[18px]">Albergues</h2>
-            {review.map((s) => (
-              <article key={s.id} className="rounded-card bg-superficie p-4">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="display-tight mr-auto text-[16px]">{s.title}</h3>
-                  {s.is_verified ? <Tag tone="ok" icon={BadgeCheck}>Verificado</Tag> : <Tag tone="alerta">Sin verificar</Tag>}
-                </div>
-                <p className="text-[14px] text-tinta-suave">{s.address_reference}, {s.occupied_spots} de {s.total_capacity} ocupados</p>
-                <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-                  <label htmlFor={`r-${s.id}`} className="sr-only">Motivo para {s.title}</label>
-                  <input id={`r-${s.id}`} className={`${inputCls} sm:flex-1`} placeholder="Motivo, por ejemplo: visita en sitio" value={reasons[s.id] ?? ''}
-                    onChange={(e) => setReasons((r) => ({ ...r, [s.id]: e.target.value }))} aria-invalid={!!errors[s.id]} />
-                  <div className="flex gap-2">
-                    {!s.is_verified && <Button icon={BadgeCheck} onClick={() => act(s.id, 'verify')} busy={busy === s.id + 'verify'}>Verificar</Button>}
-                    <Button variant="secondary" icon={Ban} onClick={() => act(s.id, 'close')} busy={busy === s.id + 'close'}>Cerrar</Button>
+            <div>
+              <h2 id="h-rev" className="display-tight text-[18px]">Auditoría de albergues</h2>
+              <p className="text-[13px] text-tinta-suave">
+                Verifica manualmente los que quedaron sin sello o cierra aquellos con información falsa, duplicada o sin condiciones seguras.
+              </p>
+            </div>
+            {review.length === 0 ? (
+              <p className="rounded-card bg-superficie p-4 text-[14px] text-tinta-suave">No hay albergues activos registrados.</p>
+            ) : (
+              review.map((s) => (
+                <article key={s.id} className="rounded-card bg-superficie p-4">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="display-tight mr-auto text-[16px]">{s.title}</h3>
+                    {s.is_verified ? <Tag tone="ok" icon={BadgeCheck}>Verificado</Tag> : <Tag tone="alerta">Sin verificar</Tag>}
                   </div>
-                </div>
-                {errors[s.id] && <p className="mt-1.5 text-sm font-bold text-senal-texto">{errors[s.id]}</p>}
-              </article>
-            ))}
+                  <p className="text-[14px] text-tinta-suave">
+                    {s.address_reference}, {s.occupied_spots} de {s.total_capacity} ocupados
+                  </p>
+                  <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                    <label htmlFor={`r-${s.id}`} className="sr-only">Motivo para {s.title}</label>
+                    <input
+                      id={`r-${s.id}`}
+                      className={`${inputCls} sm:flex-1`}
+                      placeholder="Motivo obligatorio (ej. datos validados / reporte falso)"
+                      value={reasons[s.id] ?? ''}
+                      onChange={(e) => setReasons((r) => ({ ...r, [s.id]: e.target.value }))}
+                      aria-invalid={!!errors[s.id]}
+                    />
+                    <div className="flex gap-2">
+                      {!s.is_verified && (
+                        <Button icon={BadgeCheck} onClick={() => act(s.id, 'verify')} busy={busy === s.id + 'verify'}>
+                          Verificar
+                        </Button>
+                      )}
+                      <Button variant="secondary" icon={Ban} onClick={() => act(s.id, 'close')} busy={busy === s.id + 'close'}>
+                        Cerrar
+                      </Button>
+                    </div>
+                  </div>
+                  {errors[s.id] && <p className="mt-1.5 text-sm font-bold text-senal-texto">{errors[s.id]}</p>}
+                </article>
+              ))
+            )}
           </section>
 
           <section className="flex flex-col gap-3" aria-labelledby="h-brig">
-            <h2 id="h-brig" className="display-tight text-[18px]">Brigadistas registrados</h2>
+            <div>
+              <h2 id="h-brig" className="display-tight text-[18px]">Brigadistas registrados</h2>
+              <p className="text-[13px] text-tinta-suave">
+                Suspende temporalmente a un voluntario si incumple protocolos o reactívalo tras confirmar su credencial.
+              </p>
+            </div>
             {sortedBrigadiers.length === 0 ? (
-              <p className="rounded-card bg-superficie p-4 text-[14px] text-tinta-suave">No hay brigadistas certificados o suspendidos para auditar.</p>
+              <p className="rounded-card bg-superficie p-4 text-[14px] text-tinta-suave">
+                No hay brigadistas certificados o suspendidos para auditar.
+              </p>
             ) : (
               sortedBrigadiers.map((b) => {
                 const key = `b-${b.id}`
@@ -271,11 +350,25 @@ export default function AdminPage() {
                     <p className="text-[14px] text-tinta-suave">{b.email}{b.phone ? ` · ${b.phone}` : ''}</p>
                     <div className="mt-3 flex flex-col gap-2 sm:flex-row">
                       <label htmlFor={`rb-${b.id}`} className="sr-only">Motivo para {b.full_name}</label>
-                      <input id={`rb-${b.id}`} className={`${inputCls} sm:flex-1`} placeholder="Motivo, por ejemplo: credencial validada o suspensión" value={reasons[key] ?? ''}
-                        onChange={(e) => setReasons((r) => ({ ...r, [key]: e.target.value }))} aria-invalid={!!errors[key]} />
+                      <input
+                        id={`rb-${b.id}`}
+                        className={`${inputCls} sm:flex-1`}
+                        placeholder="Motivo obligatorio (ej. credencial validada o suspensión)"
+                        value={reasons[key] ?? ''}
+                        onChange={(e) => setReasons((r) => ({ ...r, [key]: e.target.value }))}
+                        aria-invalid={!!errors[key]}
+                      />
                       <div className="flex gap-2">
-                        {!b.brigadier_certified && <Button icon={BadgeCheck} onClick={() => actBrigadier(b.id, 'verify')} busy={busy === key + 'verify'}>Reactivar</Button>}
-                        {b.brigadier_certified && <Button variant="secondary" icon={Ban} onClick={() => actBrigadier(b.id, 'suspend')} busy={busy === key + 'suspend'}>Suspender</Button>}
+                        {!b.brigadier_certified && (
+                          <Button icon={BadgeCheck} onClick={() => actBrigadier(b.id, 'verify')} busy={busy === key + 'verify'}>
+                            Reactivar
+                          </Button>
+                        )}
+                        {b.brigadier_certified && (
+                          <Button variant="secondary" icon={Ban} onClick={() => actBrigadier(b.id, 'suspend')} busy={busy === key + 'suspend'}>
+                            Suspender
+                          </Button>
+                        )}
                       </div>
                     </div>
                     {errors[key] && <p className="mt-1.5 text-sm font-bold text-senal-texto">{errors[key]}</p>}
@@ -288,8 +381,13 @@ export default function AdminPage() {
 
         <div className="flex flex-col gap-6">
           <section aria-labelledby="h-zonas">
-            <div className="mb-3 flex items-center justify-between gap-2">
-              <h2 id="h-zonas" className="display-tight text-[18px]">Zonas de riesgo</h2>
+            <div className="mb-3 flex items-start justify-between gap-2">
+              <div>
+                <h2 id="h-zonas" className="display-tight text-[18px]">Zonas de riesgo</h2>
+                <p className="text-[13px] text-tinta-suave">
+                  Puntos o polígonos visibles en el mapa ciudadano para advertir peligros locales.
+                </p>
+              </div>
               {!zoneFormOpen && (
                 <Button variant="secondary" icon={Plus} onClick={openNewZone}>Nueva zona</Button>
               )}
@@ -383,7 +481,8 @@ export default function AdminPage() {
           </section>
 
           <section aria-labelledby="h-log">
-            <h2 id="h-log" className="display-tight mb-3 text-[18px]">Bitácora</h2>
+            <h2 id="h-log" className="display-tight mb-1 text-[18px]">Bitácora de auditoría</h2>
+            <p className="mb-3 text-[13px] text-tinta-suave">Registro inmutable de todas las acciones realizadas por administradores.</p>
             <ol className="flex flex-col gap-2">
               {auditLogs.map((l) => (
                 <li key={l.id} className="rounded-control bg-superficie p-3.5 text-[15px]">

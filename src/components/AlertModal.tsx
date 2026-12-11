@@ -1,8 +1,9 @@
-import { LocateFixed, Map as MapIcon, MapPin } from 'lucide-react'
+import { Info, LocateFixed, Map as MapIcon, MapPin } from 'lucide-react'
 import { useState } from 'react'
 import { useAdmin } from '../hooks/useAdmin'
 import { useAlerts } from '../hooks/useAlerts'
 import OfflineMap from '../map/OfflineMap'
+import { isWithinEcuadorBounds } from '../services/shelterService'
 import type { AlertCategory, Severity } from '../types/domain'
 import { CATEGORIES, SEVERITY } from './labels'
 import Modal from './Modal'
@@ -35,7 +36,13 @@ export default function AlertModal({ open, onClose, onDone, official }: Props) {
   const [category, setCategory] = useState<AlertCategory | null>(null)
   const [severity, setSeverity] = useState<Severity | null>(null)
   const [message, setMessage] = useState('')
-  const [errors, setErrors] = useState<{ category?: string; severity?: string; message?: string; location?: string }>({})
+  const [errors, setErrors] = useState<{
+    category?: string
+    severity?: string
+    message?: string
+    location?: string
+    form?: string
+  }>({})
   const [busy, setBusy] = useState(false)
 
   const submit = async () => {
@@ -43,13 +50,18 @@ export default function AlertModal({ open, onClose, onDone, official }: Props) {
     if (!category) e.category = 'Elige qué está pasando.'
     if (!severity) e.severity = 'Elige qué tan grave es.'
     if (message.trim().length < 5) e.message = 'Describe en pocas palabras qué ves.'
-    const locationError = validateLocationSelection(locationState)
-    if (locationError) e.location = locationError
-    setErrors(e)
-    if (Object.keys(e).length) return
 
+    const locationError = validateLocationSelection(locationState)
     const effectiveCoords = resolveEffectiveCoordinates(locationState, coords)
-    if (!effectiveCoords) return
+
+    if (locationError) {
+      e.location = locationError
+    } else if (!effectiveCoords || !isWithinEcuadorBounds(effectiveCoords.lat, effectiveCoords.lng)) {
+      e.location = 'La ubicación de la emergencia debe estar dentro de Ecuador.'
+    }
+
+    setErrors(e)
+    if (Object.keys(e).length || !effectiveCoords) return
 
     setBusy(true)
     try {
@@ -66,7 +78,12 @@ export default function AlertModal({ open, onClose, onDone, official }: Props) {
       setSeverity(null)
       setMessage('')
       setLocationState(createInitialLocationPickerState())
+      setErrors({})
       onClose()
+    } catch (err) {
+      setErrors({
+        form: err instanceof Error ? err.message : 'No se pudo enviar la alerta. Intenta de nuevo.',
+      })
     } finally {
       setBusy(false)
     }
@@ -104,7 +121,19 @@ export default function AlertModal({ open, onClose, onDone, official }: Props) {
       }
     >
       <div className="flex flex-col gap-5">
-        <p className="text-tinta-suave">Si hay peligro para la vida, llama también al <strong className="text-tinta">911</strong>.</p>
+        <div className="flex items-start gap-2.5 rounded-card border border-linea bg-superficie p-3.5 text-[14px] text-tinta-suave">
+          <Info size={18} className="mt-0.5 shrink-0 text-principal" aria-hidden />
+          {official ? (
+            <p>
+              Este aviso aparecerá destacado con sello <strong className="text-tinta">Oficial</strong> para toda la comunidad y quedará registrado en la bitácora de auditoría.
+            </p>
+          ) : (
+            <p>
+              Si hay peligro inmediato para la vida, llama también al <strong className="text-tinta">911</strong>. Tu reporte funciona incluso sin internet: se guarda en el teléfono y se envía automáticamente al recuperar señal.
+            </p>
+          )}
+        </div>
+
         <fieldset>
           <legend className="mb-2 text-[15px] font-bold">¿Qué está pasando?</legend>
           <div className="grid grid-cols-2 gap-2">
@@ -112,8 +141,14 @@ export default function AlertModal({ open, onClose, onDone, official }: Props) {
               const { label, icon: Icon } = CATEGORIES[c]
               const on = category === c
               return (
-                <button key={c} type="button" role="radio" aria-checked={on} onClick={() => setCategory(c)}
-                  className={`flex min-h-16 flex-col items-start justify-center gap-1 rounded-control border-2 bg-superficie px-3 py-2 text-left text-[15px] ${on ? 'border-principal font-bold' : 'border-linea'}`}>
+                <button
+                  key={c}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  onClick={() => setCategory(c)}
+                  className={`flex min-h-16 flex-col items-start justify-center gap-1 rounded-control border-2 bg-superficie px-3 py-2 text-left text-[15px] ${on ? 'border-principal font-bold' : 'border-linea'}`}
+                >
                   <Icon size={20} aria-hidden className="text-principal" />
                   {label}
                 </button>
@@ -127,9 +162,17 @@ export default function AlertModal({ open, onClose, onDone, official }: Props) {
           <legend className="mb-2 text-[15px] font-bold">¿Qué tan grave es?</legend>
           <div className="grid grid-cols-3 gap-2" role="radiogroup">
             {([1, 2, 3] as Severity[]).map((n) => (
-              <button key={n} type="button" role="radio" aria-checked={severity === n} onClick={() => setSeverity(n)}
-                className={`flex min-h-16 flex-col items-center justify-center gap-1 rounded-control border-2 bg-superficie text-[14px] ${severity === n ? 'border-principal font-bold' : 'border-linea'}`}>
-                <span className={`grid size-7 place-items-center rounded-md display-tight text-[15px] ${SEVERITY[n].className}`}>{n}</span>
+              <button
+                key={n}
+                type="button"
+                role="radio"
+                aria-checked={severity === n}
+                onClick={() => setSeverity(n)}
+                className={`flex min-h-16 flex-col items-center justify-center gap-1 rounded-control border-2 bg-superficie text-[14px] ${severity === n ? 'border-principal font-bold' : 'border-linea'}`}
+              >
+                <span className={`grid size-7 place-items-center rounded-md display-tight text-[15px] ${SEVERITY[n].className}`}>
+                  {n}
+                </span>
                 {SEVERITY[n].label}
               </button>
             ))}
@@ -138,9 +181,23 @@ export default function AlertModal({ open, onClose, onDone, official }: Props) {
         </fieldset>
 
         <Field id="al-msg" label="Mensaje corto" error={errors.message}>
-          <textarea id="al-msg" rows={3} maxLength={MAX} value={message} onChange={(e) => setMessage(e.target.value)} aria-invalid={!!errors.message} aria-describedby="al-count"
-            className={`${inputCls} py-3`} placeholder="El agua ya entró a las casas de la calle 3" />
-          <p id="al-count" className={`text-right text-sm tabular-nums ${left <= 10 ? 'font-bold text-senal-texto' : 'text-tinta-suave'}`}>{message.length}/{MAX}</p>
+          <textarea
+            id="al-msg"
+            rows={3}
+            maxLength={MAX}
+            value={message}
+            onChange={(e) => setMessage(e.target.value)}
+            aria-invalid={!!errors.message}
+            aria-describedby="al-count"
+            className={`${inputCls} py-3`}
+            placeholder="El agua ya entró a las casas de la calle 3"
+          />
+          <p
+            id="al-count"
+            className={`text-right text-sm tabular-nums ${left <= 10 ? 'font-bold text-senal-texto' : 'text-tinta-suave'}`}
+          >
+            {message.length}/{MAX}
+          </p>
         </Field>
 
         <fieldset className="flex flex-col gap-2.5">
@@ -183,7 +240,7 @@ export default function AlertModal({ open, onClose, onDone, official }: Props) {
                   setLocationState((prev) => pickMapLocation(prev, c))
                   setErrors((prev) => ({ ...prev, location: undefined }))
                 }}
-                className="h-52 w-full bg-slate-900 z-0"
+                className="h-56 w-full bg-slate-900 z-0"
               />
             </div>
           )}
@@ -204,6 +261,8 @@ export default function AlertModal({ open, onClose, onDone, official }: Props) {
           </div>
           {errors.location && <p className="text-sm font-bold text-senal-texto">{errors.location}</p>}
         </fieldset>
+
+        {errors.form && <p className="text-sm font-bold text-senal-texto">{errors.form}</p>}
       </div>
     </Modal>
   )

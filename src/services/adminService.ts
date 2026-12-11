@@ -1,11 +1,13 @@
 import { db, enqueueSync } from '../offline/dexieDb';
 import { processSyncQueue } from '../offline/syncQueue';
 import { createAlertOfflineFirst } from './alertService';
+import { supabase } from './supabaseClient';
 import type {
   AuditLog,
   CreateAlertInput,
   RiskZone,
   UpsertRiskZoneInput,
+  UserProfile,
 } from '../types/domain';
 
 function isValidPosition(pos: unknown): pos is [number, number] {
@@ -63,7 +65,20 @@ export function isValidGeoJsonGeometry(value: unknown): boolean {
 }
 
 async function assertAdmin(adminId: string): Promise<void> {
-  const admin = await db.users.get(adminId);
+  let admin = await db.users.get(adminId);
+
+  if (!admin && navigator.onLine) {
+    const { data } = await supabase
+      .from('users')
+      .select('*')
+      .eq('id', adminId)
+      .maybeSingle();
+    if (data) {
+      admin = data as UserProfile;
+      await db.users.put(admin);
+    }
+  }
+
   if (!admin || admin.role !== 'admin') {
     throw new Error('Acceso denegado: se requiere rol Administrador.');
   }
