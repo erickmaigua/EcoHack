@@ -74,6 +74,7 @@ export interface ShelterStay {
   status: 'active' | 'checked_out';
   checked_in_at: string;
   checked_out_at?: string | null;
+  incident_status?: 'pending' | 'no_incident' | 'incident_reported';
 }
 
 export type AlertOriginType = 'community' | 'official';
