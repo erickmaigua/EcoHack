@@ -38,6 +38,33 @@ export const shelterStyle = (shelter: ShelterWithServices): PointStyle => ({
   fillOpacity: 0.95,
 });
 
+const SHELTER_ROOF = {
+  open: ['#16a34a', '#166534'],
+  full: ['#f59e0b', '#b45309'],
+  closed: ['#9ca3af', '#4b5563'],
+} as const;
+
+export const SHELTER_STATUSES = ['open', 'full', 'closed'] as const;
+export const shelterIconName = (status: string) =>
+  `albergue-${status in SHELTER_ROOF ? status : 'closed'}`;
+
+/** Albergue en 3D isométrico (casa con volumen, techo a dos aguas y sombra). El techo indica el estado. */
+export function shelterSvg(status: string, width = 52, height = 58): string {
+  const [a, b] = SHELTER_ROOF[status as keyof typeof SHELTER_ROOF] ?? SHELTER_ROOF.closed;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 52 58" aria-hidden="true">
+    <ellipse cx="27" cy="53" rx="20" ry="5.5" fill="rgba(0,0,0,.30)"/>
+    <ellipse cx="26" cy="51" rx="17" ry="5" fill="${a}" opacity=".35"/>
+    <g stroke="#fff" stroke-width="1.6" stroke-linejoin="round">
+      <polygon points="9,29 26,37.5 26,52 9,43.5" fill="#f1dcb0"/>
+      <polygon points="26,37.5 43,29 43,43.5 26,52" fill="#d9bf8a"/>
+      <polygon points="5,29 26,38.5 26,9" fill="${a}"/>
+      <polygon points="26,38.5 47,29 26,9" fill="${b}"/>
+    </g>
+    <polygon points="14,38 20,41 20,48 14,45" fill="#7c5a2b"/>
+    <polygon points="32,41 38,38 38,43 32,46" fill="#8ec5e8" stroke="#fff" stroke-width="1"/>
+  </svg>`;
+}
+
 export const alertStyle = (alert: Alert): PointStyle => {
   const isOfficial = alert.origin_type === 'official';
   return {
@@ -78,7 +105,7 @@ export type FeatureKind = 'risk_zone' | 'shelter' | 'alert' | 'user';
 interface Feature {
   type: 'Feature';
   geometry: { type: string; coordinates?: unknown; geometries?: unknown };
-  properties: { kind: FeatureKind; id: string; label: string } & Partial<PointStyle>;
+  properties: { kind: FeatureKind; id: string; label: string; status?: string } & Partial<PointStyle>;
 }
 
 /** Acepta Geometry, Feature o FeatureCollection, igual que L.geoJSON. */
@@ -128,7 +155,9 @@ export function buildFeatureCollection({ shelters, alerts, riskZones, userLocati
     }
   }
   for (const s of shelters) {
-    features.push(point(s.lat, s.lng, 'shelter', s.id, shelterLabel(s), shelterStyle(s)));
+    const feature = point(s.lat, s.lng, 'shelter', s.id, shelterLabel(s), shelterStyle(s));
+    feature.properties.status = s.status;
+    features.push(feature);
   }
   for (const a of activeAlerts(alerts)) {
     features.push(point(a.lat, a.lng, 'alert', a.id, alertLabel(a), alertStyle(a)));

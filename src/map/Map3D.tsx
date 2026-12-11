@@ -12,13 +12,16 @@ import {
   ZONE_LINE_WIDTH,
   buildFeatureCollection,
   type FeatureKind,
+  SHELTER_STATUSES,
+  shelterIconName,
+  shelterSvg,
   type MapData,
 } from './mapStyle';
 import { REASONS, shouldAbandon, styleUrl, terrainUrl } from './mapTiler';
 
 maplibregl.setWorkerUrl(workerUrl);
 
-const LAYER_IDS = ['idirion-zones-fill', 'idirion-zones-line', 'idirion-points'];
+const LAYER_IDS = ['idirion-zones-fill', 'idirion-zones-line', 'idirion-points', 'idirion-shelters'];
 const LOAD_TIMEOUT_MS = 20_000;
 
 interface Props extends MapData {
@@ -28,7 +31,27 @@ interface Props extends MapData {
   onFail: (reason: string) => void;
 }
 
+/** Registra los íconos 3D de albergue (uno por estado) como imágenes del mapa. */
+function addShelterImages(map: maplibregl.Map) {
+  const [w, h] = [104, 116]; // el doble del tamaño en pantalla, para que se vea nítido
+  for (const status of SHELTER_STATUSES) {
+    const img = new Image(w, h);
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      ctx.drawImage(img, 0, 0, w, h);
+      const name = shelterIconName(status);
+      if (!map.hasImage(name)) map.addImage(name, ctx.getImageData(0, 0, w, h), { pixelRatio: 2 });
+    };
+    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(shelterSvg(status, w, h))}`;
+  }
+}
+
 function addDataLayers(map: maplibregl.Map) {
+  addShelterImages(map);
   map.addSource('idirion', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
   const isPoint: maplibregl.FilterSpecification = ['==', ['geometry-type'], 'Point'];
   const isArea: maplibregl.FilterSpecification = ['!=', ['geometry-type'], 'Point'];
@@ -50,7 +73,7 @@ function addDataLayers(map: maplibregl.Map) {
     id: LAYER_IDS[2]!,
     type: 'circle',
     source: 'idirion',
-    filter: isPoint,
+    filter: ['all', isPoint, ['!=', ['get', 'kind'], 'shelter']],
     paint: {
       // MapLibre dibuja el borde por fuera del radio; Leaflet, centrado.
       'circle-radius': ['-', ['get', 'radius'], ['/', ['get', 'weight'], 2]],
@@ -58,6 +81,19 @@ function addDataLayers(map: maplibregl.Map) {
       'circle-opacity': ['get', 'fillOpacity'],
       'circle-stroke-color': ['get', 'color'],
       'circle-stroke-width': ['get', 'weight'],
+    },
+  });
+  map.addLayer({
+    id: LAYER_IDS[3]!,
+    type: 'symbol',
+    source: 'idirion',
+    filter: ['all', isPoint, ['==', ['get', 'kind'], 'shelter']],
+    layout: {
+      'icon-image': ['concat', 'albergue-', ['get', 'status']],
+      'icon-anchor': 'bottom',
+      'icon-allow-overlap': true,
+      'icon-ignore-placement': true,
+      'icon-pitch-alignment': 'viewport',
     },
   });
 }
